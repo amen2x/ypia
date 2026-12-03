@@ -52,7 +52,7 @@ if exist "backend\" (
 
 REM --- Launch both servers in separate windows ---
 echo Starting backend (port 3000)...
-start "Backend" cmd /k "cd /d "%ROOT_DIR%backend" && npm run start"
+start "Backend" cmd /k "cd /d "%ROOT_DIR%backend" && npm run dev:local"
 
 echo Starting Flask app (port 5000)...
 start "Frontend" cmd /k "cd /d "%ROOT_DIR%" && call "%VENV_DIR%\Scripts\activate.bat" && python app.py"

@@ -57,7 +57,7 @@ cleanup() {
 trap cleanup INT TERM
 
 echo "Starting backend (port 3000)..."
-(cd "$ROOT_DIR/backend" && npm run start) &
+(cd "$ROOT_DIR/backend" && npm run dev:local) &
 BACKEND_PID=$!
 
 echo "Starting Flask app (port 5000)..."

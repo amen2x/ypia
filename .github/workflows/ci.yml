@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main, production-ready]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (typecheck + 16 suites on Postgres 17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ypia
+          POSTGRES_PASSWORD: ypia-ci
+          POSTGRES_DB: ypia_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ypia -d ypia_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --omit=optional
+      - run: npm run typecheck
+      - run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://ypia:ypia-ci@127.0.0.1:5432/ypia_test
+      - name: Dependency audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high
+
+  web:
+    name: Website (Flask tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m unittest -v test_app
+      - name: No inline scripts in templates (the CSP forbids them)
+        run: |
+          if grep -rnE "<script>|<script [^>]*>[^<]+</script>| on(click|load|change|input|submit)=" templates static --include=*.html; then
+            echo "Inline script found"; exit 1
+          fi
