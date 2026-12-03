@@ -1,99 +1,40 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sign In</title>
-    <link rel="stylesheet" href="../static/style.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+{% extends "auth_base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block card %}
+<section class="auth-demo auth-demo--first" aria-labelledby="demoTitle">
+  <p class="auth-kicker">Try it now, no sign-up</p>
+  <h1 id="demoTitle">See Y.P.I.A. with the Carter family</h1>
+  <p class="auth-sub">Susan is 74. Her son Mike helps with her care. You get your own private copy of their (made-up) week.</p>
+  <div class="auth-demo-row">
+    <button type="button" class="demo-btn" data-demo="susan">
+      <span class="demo-avatar" aria-hidden="true">SC</span><strong>Susan&rsquo;s view</strong><span>The parent</span>
+    </button>
+    <button type="button" class="demo-btn demo-btn--family" data-demo="mike">
+      <span class="demo-avatar" aria-hidden="true">MC</span><strong>Mike&rsquo;s view</strong><span>Her son</span>
+    </button>
+  </div>
+  <p class="auth-demo-more"><button type="button" class="link-btn" data-demo="emma">Or see what granddaughter Emma sees while she waits for Susan&rsquo;s okay</button></p>
+  <p id="demoError" class="auth-alert" role="alert" hidden></p>
+</section>
 
-    <style>
-        .login-wrap { max-width: 1300px; margin: 3rem auto; padding: 0 1.5rem; }
+<div class="auth-divider" role="presentation"><span>or sign in to your account</span></div>
 
-        .login-box {
-            background: var(--surface);
-            border: 1px solid var(--line);
-            border-radius: var(--radius);
-            padding: 2.5rem 2.5rem 2rem;
-            max-width: 420px;
-            margin: 0 auto;
-        }
-
-        .login-hi {
-            text-align: left;
-            padding-left: 15%;
-            font-family: 'Manrope', sans-serif;
-            font-weight: 800;
-            font-size: 2.5rem;
-            color: var(--ink);
-            margin: 0 0 1.75rem;
-        }
-
-        .login-field { display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1.1rem; }
-        .login-field label { font-size: 0.82rem; font-weight: 600; color: var(--ink); }
-        .login-field input {
-            font-family: 'Inter', sans-serif;
-            font-size: 0.92rem;
-            padding: 0.6rem 0.75rem;
-            border: 1px solid var(--line);
-            border-radius: 8px;
-            background: rgba(255, 255, 255, 0.7);
-            color: var(--ink);
-        }
-        .login-field input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
-
-        .login-actions { display: flex; justify-content: center; margin-top: 1.5rem; }
-
-        .signin-btn {
-            font-family: 'Inter', sans-serif;
-            font-weight: 600;
-            font-size: 0.92rem;
-            color: #fff;
-            background: var(--accent);
-            border: none;
-            border-radius: 8px;
-            padding: 0.65rem 2.25rem;
-            cursor: pointer;
-            transition: background 0.15s ease;
-        }
-        .signin-btn:hover { background: #2e5636; }
-
-        .login-footer-text { text-align: center; font-size: 0.78rem; color: var(--ink-soft); margin-top: 1.25rem; }
-        .login-footer-text a { color: var(--accent); text-decoration: none; }
-    </style>
-</head>
-<body>
-    <nav class="navbar">
-        <a href="#" class="brand">Y.P.I.A</a>
-        <ul><li><a href="#"></a></li></ul>
-    </nav>
-
-    <div class="login-wrap">
-        <div class="login-box">
-            <h1 class="login-hi">Hi.</h1>
-
-            <form id="loginForm">
-                <div class="login-field">
-                    <label for="email">Email</label>
-                    <input type="email" id="email" name="email" placeholder="you@example.com" required>
-                </div>
-
-                <div class="login-field">
-                    <label for="password">Password</label>
-                    <input type="password" id="password" name="password" placeholder="••••••••" required>
-                </div>
-
-                <div class="login-actions">
-                    <button type="submit" class="signin-btn">Sign In</button>
-                </div>
-            </form>
-
-            <p class="login-footer-text">Don't have an account? <a href="/signup">Sign up</a></p>
-        </div>
+<form id="loginForm" class="auth-form" novalidate>
+  <p id="authNotice" class="auth-note" role="status" hidden></p>
+  <div class="auth-field">
+    <label for="email">Email</label>
+    <input class="auth-input" id="email" name="email" type="email" autocomplete="email" inputmode="email" required>
+  </div>
+  <div class="auth-field">
+    <label for="password">Password</label>
+    <div class="auth-password">
+      <input class="auth-input" id="password" name="password" type="password" autocomplete="current-password" required>
+      <button type="button" class="auth-reveal" data-reveal="password" aria-controls="password" aria-pressed="false">Show</button>
     </div>
+  </div>
+  <p id="formError" class="auth-alert" role="alert" hidden></p>
+  <button class="btn btn-primary auth-submit" type="submit">Sign in</button>
+</form>
 
-    <script src="../static/js/login.js"></script>
-</body>
-</html>
+<p class="auth-switch">New to Y.P.I.A.? <a href="/signup">Create an account</a></p>
+{% endblock %}

@@ -34,14 +34,8 @@
     </div>
   </main>
 
+  <script src="/static/js/session.js"></script>
   <script src="common.js"></script>
-  <script>
-    const player = Games.requirePlayer(document.getElementById("app"));
-    if (player) {
-      document.getElementById("hello").textContent = `Hi, ${player.firstName}! Pick a game`;
-      // Let Gemini start on today's trivia questions while she picks a game.
-      Games.api("/api/trivia/prepare", { userId: player.id }).catch(() => {});
-    }
-  </script>
+  <script src="index.js"></script>
 </body>
 </html>

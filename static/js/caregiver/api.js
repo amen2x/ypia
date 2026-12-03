@@ -1,16 +1,16 @@
 // Every caregiver API call lives here, together with what the backend cannot tell us yet.
 //
+// Who you are comes from the signed session cookie, not from the userId these calls pass along:
+// the server replaces any userId with the signed-in user and refuses /api/parents/:id for anyone
+// the parent has not approved. Links start "pending" until the parent says yes on her home screen.
+//
 // KNOWN BACKEND LIMITATIONS (documented once, here, instead of being papered over in the UI):
-//  1. GET /api/users/:id/parent returns only ONE linked parent and, when the caregiver has no
-//     link at all, falls back to an arbitrary parent (`fallback: true`). It also auto-approves a
-//     pending link. We call it once to keep that behaviour, ignore `fallback` results, and use
-//     GET /api/caregiver/parents (approved links only) as the real list.
-//  2. /api/parents/:id/schedule*, /api/parents/:id and /api/parents/:id/background* take a
-//     parentId with no caregiver authorization. We only ever pass an id from the approved list.
-//  3. No task priority is stored. Urgency shown in the UI is derived from explicit dates only.
-//  4. Caregiver actions expose the linked appointment's title but not its id.
-//  5. There is no refill, dose-taken or mood data on the server, so none is shown.
-//  6. The caregiver document "preview" (POST /api/documents without a userId) reads a file with
+//  1. GET /api/users/:id/parent returns only ONE approved parent ({ parentId: null } when there is
+//     none). GET /api/caregiver/parents is the real list; the first call is only a fallback.
+//  2. No task priority is stored. Urgency shown in the UI is derived from explicit dates only.
+//  3. Caregiver actions expose the linked appointment's title but not its id.
+//  4. There is no refill, dose-taken or mood data on the server, so none is shown.
+//  5. The caregiver document "preview" (POST /api/documents without a userId) reads a file with
 //     Gemini and stores nothing. Documents only join the care record when the parent confirms.
 
 export class ApiError extends Error {

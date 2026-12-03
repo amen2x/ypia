@@ -1,0 +1,37 @@
+/* The demo banner (static/js/demo-banner.js). Calm, but impossible to mistake for real data. */
+.demo-bar {
+  background: #fdf3d8;
+  border-bottom: 1px solid rgba(134, 88, 10, 0.28);
+  color: #3b2f12;
+  font-size: 0.98rem;
+  line-height: 1.4;
+}
+.demo-bar-inner {
+  max-width: 1280px; margin: 0 auto; padding: 0.55rem clamp(1rem, 3vw, 2rem);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem;
+}
+.demo-bar-badge {
+  display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px;
+  background: #86580a; color: #fff; font-weight: 800; font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase;
+}
+.demo-bar-text { margin: 0; flex: 1 1 22rem; }
+.demo-bar-reset { color: #6b5420; white-space: nowrap; }
+.demo-bar-actions { display: flex; align-items: center; gap: 0.45rem; }
+.demo-bar-label { color: #6b5420; font-weight: 700; }
+.demo-bar-btn {
+  min-height: 40px; padding: 0.3rem 0.95rem; border-radius: 999px;
+  border: 2px solid #86580a; background: #fff; color: #3b2f12; font: inherit; font-weight: 700; cursor: pointer;
+}
+.demo-bar-btn:hover { background: #86580a; color: #fff; }
+.demo-bar-btn:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
+.demo-bar-btn:disabled { opacity: 0.7; cursor: progress; }
+
+.demo-short { display: none; }
+@media (max-width: 640px) {
+  .demo-bar { font-size: 0.92rem; }
+  .demo-bar-inner { gap: 0.35rem 0.6rem; padding-top: 0.45rem; padding-bottom: 0.45rem; }
+  .demo-bar-text { flex-basis: auto; }
+  .demo-long { display: none; }
+  .demo-short { display: inline; }
+  .demo-bar-btn { min-height: 36px; padding: 0.2rem 0.8rem; }
+}

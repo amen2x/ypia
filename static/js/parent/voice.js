@@ -1,9 +1,9 @@
 // ElevenLabs voice conversation for the parent home page.
 //
-// This is the original voice logic from parent.html, moved here unchanged in
-// behaviour: same signed-url request, same dynamic variables, same client
-// tools and API calls, same register/sync of the conversation. Only the UI it
-// drives changed: it now updates the reusable Y.P.I.A orb and a status line.
+// The browser side of the voice assistant: asks the backend for a short-lived
+// signed URL, opens the ElevenLabs session, answers the agent's client tools
+// from the parent's own records, and registers/syncs each conversation so it
+// can be reviewed afterwards. It drives the Y.P.I.A orb and a status line.
 
 import { Conversation } from "https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.25.0/+esm";
 import { createConversationSync } from "/static/js/voice-conversation-sync.mjs";
@@ -34,6 +34,8 @@ const FAILURES = {
   connect_failed: { status: "Couldn\u2019t connect", hint: "Check your internet connection, then tap to try again.", dev: "The ElevenLabs SDK could not open its WebSocket connection." },
   server_error: { status: "Couldn\u2019t connect", hint: "Wait a moment, then tap to try again.", dev: "The signed-url request failed with an unexpected server error." },
   no_microphone: { status: "No microphone found", hint: "Plug in or turn on a microphone, then tap to try again.", dev: "getUserMedia: no audio input device." },
+  voice_limit: { status: "Voice is resting for now", hint: "The voice conversations for this demo are used up. Everything else still works, or open a fresh demo from the sign-in page.", dev: "Demo or daily voice-session budget reached (see services/usageBudget.ts)." },
+  not_parent: { status: "Voice is for the parent’s account", hint: "Sign in as the parent to talk to Y.P.I.A.", dev: "Only the parent's own account may start a voice session." },
   microphone_failed: { status: "Couldn\u2019t use the microphone", hint: "Close other apps that might be using it, then tap to try again.", dev: "getUserMedia failed for a reason other than permission." },
 };
 
@@ -458,5 +460,5 @@ export function initVoice({ orb, statusEl, hintEl, cardEl, user }) {
   }
 
   show("idle");
-  return { press };
+  return { press, start: startConversation, end: endConversation };
 }

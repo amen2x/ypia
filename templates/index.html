@@ -3,19 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#f8f4e9">
 <title>Overview | Y.P.I.A. Care</title>
 <link rel="preload" href="/static/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/caregiver.css">
-<script>
-  // Caregivers only: send everyone else where they belong before anything paints.
-  (function () {
-    var user = null;
-    try { user = JSON.parse(localStorage.getItem("ypia_user") || "null"); } catch (e) {}
-    if (!user) window.location.replace("/login");
-    else if (user.role === "parent") window.location.replace("/parent");
-  })();
-</script>
+<link rel="stylesheet" href="/static/demo-banner.css">
+<meta name="ypia-session" content="{{ session_json }}">
+<script src="/static/js/session.js"></script>
+<script src="/static/js/demo-banner.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>

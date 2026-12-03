@@ -94,8 +94,7 @@ export function setParent(parentId) {
 export async function init() {
   if (!user?.id) return;
 
-  // Keep the existing behaviour of this call (it approves a pending link), but never trust its
-  // `fallback` result: that is an arbitrary parent for an unlinked account.
+  // The single approved parent, used only if the full list below is unavailable.
   let linkedParents = [];
   let linkFailed = null;
   try {

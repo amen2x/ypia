@@ -83,8 +83,9 @@ function start() {
 
   $("profileButton").addEventListener("click", () => $("profileDialog").showModal());
   $("logoutButton").addEventListener("click", () => {
-    localStorage.removeItem("ypia_user");
-    window.location.href = "/login";
+    // Ends the server session too (see /static/js/session.js).
+    if (window.ypiaLogout) window.ypiaLogout();
+    else { localStorage.removeItem("ypia_user"); window.location.href = "/login"; }
   });
 
   $("parentSwitch").addEventListener("click", () => {
@@ -145,11 +146,27 @@ function start() {
       unlinked.append(retry);
       return;
     }
-    unlinked.append(
-      el("h1", "", "No parent is linked to your account yet"),
-      el("p", "", "To see someone's care here, sign up as a family member using your parent's Y.P.I.A. email address. Once linked, their schedule, medications, documents and requests appear in this workspace."),
-      el("p", "", `You're signed in as ${caregiverName}.`)
-    );
+    // Only the parent can let someone see her care (she approves requests from her own home screen).
+    if (user.linkStatus === "pending") {
+      unlinked.append(
+        el("h1", "", "Waiting for your parent to say yes"),
+        el("p", "", "Your request to join their family circle has been sent. They'll see it on their Y.P.I.A. home screen and can choose to allow it. Nothing about their care is shared until they do."),
+        el("p", "", "Once they allow it, their schedule, medications, documents and requests appear here. You might give them a call to let them know."),
+        el("p", "", `You're signed in as ${caregiverName}.`)
+      );
+    } else if ((user.linkStatus === "declined" || user.linkStatus === "revoked")) {
+      unlinked.append(
+        el("h1", "", "Your request wasn't approved"),
+        el("p", "", "Your parent chose not to share their care on Y.P.I.A. right now. If you think that's a mistake, talk with them directly."),
+        el("p", "", `You're signed in as ${caregiverName}.`)
+      );
+    } else {
+      unlinked.append(
+        el("h1", "", "No parent is linked to your account yet"),
+        el("p", "", "To see someone's care here, sign up as a family member using your parent's Y.P.I.A. email address. They approve the request from their own home screen; then their schedule, medications, documents and requests appear in this workspace."),
+        el("p", "", `You're signed in as ${caregiverName}.`)
+      );
+    }
   }
 
   // Re-rendering rebuilds list DOM; put keyboard focus back on the same control afterwards.

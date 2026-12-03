@@ -6,6 +6,7 @@ import { createYpiaOrb } from "./ypia-orb.js";
 import { loadProfile, saveProfile, cleanNickname, displayNameFor, imageFileToAvatar } from "./profile.js";
 import { initDocuments, loadDocumentHistory, fetchDocumentList } from "./documents.js";
 import { renderNextUp, renderMedPeek, renderMedications, renderSchedule } from "./views.js";
+import { initFamily } from "./family.js";
 
 const user = getUser();
 if (!user) {
@@ -70,6 +71,7 @@ function start() {
     $("profileEmail").hidden = !user.email;
     $("removePhotoButton").hidden = !profile.avatar;
     flashProfile("", false);
+    family.load();
     profileDialog.showModal();
   });
   $("profileCloseButton").addEventListener("click", () => profileDialog.close());
@@ -118,8 +120,9 @@ function start() {
   });
 
   $("logoutButton").addEventListener("click", () => {
-    localStorage.removeItem("ypia_user");
-    window.location.href = "/login";
+    // Ends the server session too (see /static/js/session.js).
+    if (window.ypiaLogout) window.ypiaLogout();
+    else { localStorage.removeItem("ypia_user"); window.location.href = "/login"; }
   });
 
   // Close any dialog when its backdrop is clicked.
@@ -321,8 +324,10 @@ function start() {
 
   // ---------- Router ----------
 
+  const family = initFamily({ askEl: $("familyAsk"), listEl: $("familyList") });
+
   const ROUTES = {
-    home: { title: "Home", load: () => { renderNextUp($("nextUp"), user); renderMedPeek($("homeMeds"), user); } },
+    home: { title: "Home", load: () => { family.load(); renderNextUp($("nextUp"), user); renderMedPeek($("homeMeds"), user); } },
     medications: { title: "Medications", load: () => renderMedications($("medList"), user) },
     schedule: { title: "Schedule", load: () => renderSchedule($("scheduleList"), user, scheduleRange) },
     documents: { title: "Documents", load: renderDocumentHistory },

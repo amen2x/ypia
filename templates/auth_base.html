@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<meta name="description" content="Y.P.I.A. (Your Parent Is Aging) keeps an aging parent's appointments, medicines and paperwork simple, and keeps the family close. Try the live demo, no sign-up needed.">
+<meta property="og:title" content="Y.P.I.A. | Your Parent Is Aging">
+<meta property="og:description" content="One calm place for an aging parent and the family who loves them. Try the live demo, no sign-up needed.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#1b4a2b">
+<title>{% block title %}{% endblock %} | Y.P.I.A</title>
+<link rel="preload" href="/static/fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/ypia-tokens.css">
+<link rel="stylesheet" href="/static/auth.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to the form</a>
+  <div class="auth">
+    <aside class="auth-stage" aria-label="About Y.P.I.A">
+      <a class="auth-brand" href="/login">
+        <span class="auth-brand-mark" aria-hidden="true"><svg class="icon"><use href="/static/icons/sprite.svg#i-heart-pulse"/></svg></span>
+        Y.P.I.A
+      </a>
+      <div class="auth-pitch">
+        <p class="auth-headline">One calm place for an aging parent and the family who loves them.</p>
+        <p>Y.P.I.A. (Your Parent Is Aging) keeps appointments, medicines and paperwork simple for the parent, and keeps the family close.</p>
+        <ul class="auth-points">
+          <li>
+            <span class="auth-point-icon" aria-hidden="true"><svg class="icon"><use href="/static/icons/sprite.svg#i-mic"/></svg></span>
+            <div><strong>Just ask, out loud</strong><span>&ldquo;What&rsquo;s my next appointment?&rdquo; Y.P.I.A. answers in a friendly voice.</span></div>
+          </li>
+          <li>
+            <span class="auth-point-icon" aria-hidden="true"><svg class="icon"><use href="/static/icons/sprite.svg#i-file-check"/></svg></span>
+            <div><strong>Paperwork, checked by you</strong><span>A visit summary is read for you. Nothing joins your care record until you confirm it.</span></div>
+          </li>
+          <li>
+            <span class="auth-point-icon" aria-hidden="true"><svg class="icon"><use href="/static/icons/sprite.svg#i-users"/></svg></span>
+            <div><strong>Family, by invitation</strong><span>Only the people you say yes to can see your care.</span></div>
+          </li>
+        </ul>
+      </div>
+      <p class="auth-made">Built at TigerHacks 2026.</p>
+    </aside>
+
+    <main id="main" class="auth-main">
+      <div class="auth-card">
+        {% block card %}{% endblock %}
+      </div>
+    </main>
+  </div>
+  <script src="/static/js/auth.js" defer></script>
+</body>
+</html>

@@ -579,3 +579,35 @@ dialog.wide { width: min(660px, calc(100vw - 2rem)); }
   .nav-link[aria-current="page"], .tab[aria-selected="true"] { border-color: Highlight; }
   .stage, .companion--dock { border: 2px solid CanvasText; }
 }
+
+/* ---------- Family circle (js/parent/family.js) ---------- */
+.family-ask > .kicker { margin-bottom: 0.7rem; }
+.family-ask-card {
+  display: flex; gap: 1rem; align-items: flex-start;
+  background: var(--surface); border: 2px solid rgba(163, 74, 28, 0.35); border-radius: 18px;
+  padding: 1.25rem 1.35rem; box-shadow: 0 10px 30px -18px rgba(23, 63, 35, 0.45);
+}
+.family-ask-card + .family-ask-card { margin-top: 0.9rem; }
+.family-ask-icon {
+  flex: none; display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%;
+  background: rgba(214, 128, 80, 0.16); color: var(--clay);
+}
+.family-ask-icon .icon { width: 1.5rem; height: 1.5rem; }
+.family-ask-text { display: grid; gap: 0.45rem; min-width: 0; }
+.family-ask-title { font-size: 1.35rem; color: var(--forest); }
+.family-ask-text p { font-size: 1.08rem; }
+.family-ask-email { color: var(--muted); font-size: 1rem !important; overflow-wrap: anywhere; }
+.family-ask-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.4rem; }
+
+.family-panel { margin-top: 1.25rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+.family-list-title { font-size: 1.1rem; margin-bottom: 0.5rem; }
+.family-list-empty { color: var(--muted); }
+.family-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+.family-row:last-child { border-bottom: 0; }
+.family-who { display: grid; min-width: 0; }
+.family-who span { color: var(--muted); font-size: 0.98rem; overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .family-ask-card { flex-direction: column; }
+  .family-ask-actions .btn { flex: 1 1 100%; }
+}
