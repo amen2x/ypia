@@ -11,6 +11,10 @@
 # environment files 
 **/.env/
 **/.env.*
+
+# local development database (npm run dev:local)
+**/.local-db/
+
 # virtual environments
 venv/
 .venv/

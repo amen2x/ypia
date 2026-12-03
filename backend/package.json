@@ -1,26 +1,16 @@
 {
-  "name": "tigerhacks-healthcare-backend",
+  "name": "ypia-backend",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
+    "start": "node --env-file-if-exists=.env --import tsx src/server.ts",
+    "dev": "node --watch --env-file-if-exists=.env --import tsx src/server.ts",
+    "dev:local": "node --import tsx scripts/dev-local.mjs",
+    "db:setup": "node --env-file-if-exists=.env --import tsx src/dbSetup.ts",
     "typecheck": "tsc --noEmit",
-    "test-pipeline": "node --env-file=.env --import tsx src/testPipeline.ts",
-    "test-reconcile": "tsx src/testReconcileCareState.ts",
-    "test-care-update": "tsx src/testProcessCareUpdate.ts",
-    "test-voice-serialization": "tsx src/testVoiceConversationsSerialization.ts",
-    "test-voice-sync": "node src/testVoiceConversationSync.mjs",
-    "test-calendar": "tsx src/testCalendar.ts",
-    "test-appointment-calendar-chain": "tsx src/testAppointmentCalendarChain.ts",
-    "test-caregiver-documents-auth": "node --env-file=.env --import tsx src/testCaregiverDocumentsAuthorization.ts",
-    "test-parent-context": "node --env-file=.env --import tsx src/testParentContext.ts",
-    "test-conversation-memory": "node --env-file=.env --import tsx src/testConversationMemory.ts",
-    "test-document-confirmation": "node --env-file=.env --import tsx src/testDocumentConfirmation.ts",
-    "test-caregiver-actions": "node --env-file=.env --import tsx src/testCaregiverActions.ts",
-    "start": "node --watch --env-file-if-exists=../.env --env-file=.env --import tsx src/server.ts",
-    "test-calendar-export": "tsx src/testCalendarExport.ts",
-    "test-parent-request-flow": "tsx src/testParentRequestFlow.ts",
-    "test-document-pipeline": "node --env-file=.env --import tsx --test src/testDocumentPipeline.ts"
+    "test": "node --import tsx scripts/run-tests.mjs",
+    "test:live-pipeline": "node --env-file=.env --import tsx src/testPipeline.ts"
   },
   "dependencies": {
     "@google/genai": "^2.24.0",
@@ -38,7 +28,11 @@
     "@types/multer": "^2.2.0",
     "@types/node": "^22.13.10",
     "@types/pg": "^8.23.1",
+    "embedded-postgres": "17.12.0-beta.19",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2"
+  },
+  "engines": {
+    "node": ">=20.6"
   }
 }
