@@ -20,6 +20,12 @@ import type { NormalizedDocument } from "./types.js";
 // Gemini is NOT called (the live path is covered by testDocumentPipelineLive.mjs); RxNorm is stubbed.
 // Run: npm run test-document-pipeline   (needs backend/.env for the database)
 
+// Appointment dates are always in the future, so "upcoming" lists keep including them as time passes.
+const longDate = (daysAhead: number) =>
+  new Date(Date.now() + daysAhead * 86_400_000).toLocaleDateString("en-US", { timeZone: "America/Chicago", year: "numeric", month: "long", day: "numeric" });
+const FUTURE_VISIT = longDate(40);
+const FUTURE_UNTIMED = longDate(60);
+
 const pool = getPool();
 const realFetch = globalThis.fetch;
 const tag = randomUUID().slice(0, 8);
@@ -85,7 +91,7 @@ const resetCareRecord = async () => {
 
 test("document pipeline", async (t) => {
   stubRxNorm();
-  server = createApp().listen(0);
+  server = createApp({ requireSignIn: false }).listen(0);
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   const mkUser = (id: string, label: string) => pool.query(`INSERT INTO users (id, full_name, email, password_hash) VALUES ($1,$2,$3,'x-not-a-real-hash')`, [id, `Temp Pipeline ${label} ${tag}`, `tmp-${id}@example.invalid`]);
@@ -183,7 +189,7 @@ test("document pipeline", async (t) => {
   await t.test("saving an extraction creates only an unconfirmed draft; nothing in the care record changes", async () => {
     await resetCareRecord();
     await seedMed("Lisinopril", "10 mg");
-    const id = await newDraft(doc({ medications: [med("Lisinopril", "20 mg", "changed"), med("Aspirin", "81 mg", "started")], appointments: [{ type: "Cardiology", provider: null, date: "November 12, 2026", time: "11:00 AM", location: null }] }));
+    const id = await newDraft(doc({ medications: [med("Lisinopril", "20 mg", "changed"), med("Aspirin", "81 mg", "started")], appointments: [{ type: "Cardiology", provider: null, date: FUTURE_VISIT, time: "11:00 AM", location: null }] }));
     const row = (await pool.query(`SELECT status, reviewed_data, reviewed_by, reviewed_at FROM documents WHERE id=$1`, [id])).rows[0];
     assert.equal(row.status, "needs_confirmation");
     assert.equal(row.reviewed_data, null);
@@ -286,9 +292,9 @@ test("document pipeline", async (t) => {
     assert.ok(parseAppointmentDateTime("November 12, 2026", "11:00 AM"));
     const extracted = doc({
       appointments: [
-        { type: "Cardiology", provider: "Dr. Sample", date: "November 12, 2026", time: "11:00 AM", location: "Sample Clinic" },
+        { type: "Cardiology", provider: "Dr. Sample", date: FUTURE_VISIT, time: "11:00 AM", location: "Sample Clinic" },
         { type: "Physical therapy evaluation", provider: null, date: null, time: null, location: null },
-        { type: "Dermatology", provider: null, date: "December 3, 2026", time: null, location: null },
+        { type: "Dermatology", provider: null, date: FUTURE_UNTIMED, time: null, location: null },
       ],
       followUps: [{ description: "Follow up with primary doctor", timeframe: "next month" }],
     });
@@ -411,7 +417,7 @@ test("document pipeline", async (t) => {
   await t.test("confirm is idempotent: repeats and concurrent confirms apply the change exactly once", async () => {
     await resetCareRecord();
     await seedMed("Lisinopril", "10 mg");
-    const edited = plain(doc({ medications: [med("Lisinopril", "20 mg", "changed"), med("Aspirin", "81 mg", "started")], appointments: [{ type: "Cardiology", provider: null, date: "November 12, 2026", time: "11:00 AM", location: null }] }));
+    const edited = plain(doc({ medications: [med("Lisinopril", "20 mg", "changed"), med("Aspirin", "81 mg", "started")], appointments: [{ type: "Cardiology", provider: null, date: FUTURE_VISIT, time: "11:00 AM", location: null }] }));
     const id = await newDraft(doc());
     const results = await Promise.all([1, 2, 3, 4].map(() => confirmDocument({ documentId: id, userId: A.parentUser, editedData: edited })));
     assert.equal(results.filter((r) => r.status === "confirmed").length, 1);

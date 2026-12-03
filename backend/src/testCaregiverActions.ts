@@ -91,7 +91,7 @@ async function main() {
     "SELECT u.id as user_id, p.id as parent_id FROM users u JOIN parents p ON p.user_id = u.id WHERE u.email = 'susan.demo@ypia.test'"
   );
   const otherParent = await pool.query<{ parent_id: string }>(
-    "SELECT p.id as parent_id FROM users u JOIN parents p ON p.user_id = u.id WHERE u.email = 'test@gmail.com'"
+    "SELECT p.id as parent_id FROM users u JOIN parents p ON p.user_id = u.id WHERE u.email = 'other.parent@ypia.test'"
   );
 
   if (susan.rows.length === 0 || otherParent.rows.length === 0) {

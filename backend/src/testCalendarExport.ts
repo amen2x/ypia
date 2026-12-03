@@ -296,7 +296,7 @@ test("caregiver calendar routes: export from stored records, schedule tasks, nev
   });
 
   const server = await new Promise<Server>((resolve, reject) => {
-    const listener = createApp().listen(0, "127.0.0.1", () => resolve(listener));
+    const listener = createApp({ requireSignIn: false }).listen(0, "127.0.0.1", () => resolve(listener));
     listener.once("error", reject);
   });
   try {

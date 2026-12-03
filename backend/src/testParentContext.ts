@@ -8,14 +8,13 @@ import {
   resolveTimezone,
 } from "./services/parentContext.js";
 
-// Read-only tests against existing synthetic/seed data only:
-// - the schedule_seed.sql demo parent (rich background + Whiskers vet event, no appointments row)
-// - our own susan.demo@ypia.test demo parent (now also carries a copy of that same background
-//   + schedule, so it's checked for populated data rather than as an "empty" control)
-// - test1@gmail.com's parent (genuinely empty background/schedule — the "no data" control)
+// Read-only tests against the named fixtures in testFixtures.ts:
+// - the seed parent (rich background + Whiskers vet event, no appointments row)
+// - susan.demo@ypia.test (populated background and schedule)
+// - empty.parent@ypia.test (genuinely empty background/schedule: the "no data" control)
 // Nothing is inserted, modified, or deleted.
 
-const SEED_USER_ID = "f5062b07-eb3e-4edc-bf5f-d0e28c6e6ac8"; // parent@gmail.com
+const SEED_USER_ID = "f5062b07-eb3e-4edc-bf5f-d0e28c6e6ac8"; // seed.parent@ypia.test
 const SEED_PARENT_ID = "3c8bb77b-bdf6-444d-a656-ca8046e766b3";
 const TIMEZONE = "America/Chicago";
 
@@ -60,7 +59,7 @@ async function main() {
     "SELECT id FROM users WHERE email = 'susan.demo@ypia.test'"
   );
   const emptyControlUser = await pool.query<{ id: string }>(
-    "SELECT id FROM users WHERE email = 'test1@gmail.com'"
+    "SELECT id FROM users WHERE email = 'empty.parent@ypia.test'"
   );
 
   if (seedUser.rows.length === 0 || susanUser.rows.length === 0 || emptyControlUser.rows.length === 0) {
@@ -98,7 +97,7 @@ async function main() {
     const background = await getParentBackground(SEED_PARENT_ID);
     assert.ok(background);
     assert.equal(background?.status, "ok");
-    assert.equal(background?.name, "Saturday");
+    assert.equal(background?.name, "Ruth Bennett");
     assert.ok(typeof background?.background === "string" && background.background.length > 0);
   });
 

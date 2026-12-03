@@ -117,32 +117,30 @@ test("different conversation IDs have independent sync loops", async () => {
     ["first", "second", "first"]);
 });
 
-const html = await readFile(new URL("../../templates/parent.html", import.meta.url), "utf8");
-const voiceModule = html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1];
-assert.ok(voiceModule, "Expected the real parent voice module");
-const voiceSource = voiceModule.replace(/^\s*import .*;\s*$/gm, "");
+// ---------------------------------------------------------------------------
+// The parent's voice module (static/js/parent/voice.js), run in a sandbox with the ElevenLabs SDK,
+// the microphone and the network replaced by fakes.
+// ---------------------------------------------------------------------------
+const moduleSource = await readFile(new URL("../../static/js/parent/voice.js", import.meta.url), "utf8");
+const voiceSource = moduleSource.replace(/^\s*import .*;\s*$/gm, "").replace(/^export /gm, "");
 const flush = () => new Promise((resolve) => setImmediate(resolve));
+const IDLE_STATUS = "Tap to start talking";
 
 function voiceHarness({ registration, syncResponse, endSession, signedUrlFails = false } = {}) {
-  const classes = new Set();
-  const button = {
-    disabled: false,
-    classList: {
-      add: (...names) => names.forEach((name) => classes.add(name)),
-      remove: (...names) => names.forEach((name) => classes.delete(name)),
-      toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name),
-    },
-    style: { setProperty() {}, removeProperty() {} },
-    addEventListener() {},
-  };
-  const status = { textContent: "Tap to talk" };
+  const ui = { state: "idle", busy: false };
+  const orb = { setState: (state) => { ui.state = state; }, setLevel() {}, setBusy: (busy) => { ui.busy = busy; } };
+  const statusEl = { textContent: "" };
+  const hintEl = { textContent: "" };
+  const cardEl = { classList: { toggle() {} } };
   const sessions = [];
   const syncRequests = [];
   const lifecycleEvents = [];
   const fetchMock = async (url, options) => {
     if (url.endsWith("/signed-url")) {
       lifecycleEvents.push("signed-url");
-      return { ok: !signedUrlFails, json: async () => ({ signedUrl: "synthetic-url" }) };
+      return signedUrlFails
+        ? { ok: false, status: 500, json: async () => ({}) }
+        : { ok: true, status: 200, json: async () => ({ signedUrl: "wss://synthetic.example/session" }) };
     }
     if (url.endsWith("/register")) return registration?.promise ?? response("registered", 201);
     if (url.endsWith("/sync")) {
@@ -152,9 +150,10 @@ function voiceHarness({ registration, syncResponse, endSession, signedUrlFails =
     throw new Error("Unexpected mocked endpoint");
   };
   const context = vm.createContext({
-    document: { getElementById: (id) => id === "voiceButton" ? button : status },
-    localStorage: { getItem: () => JSON.stringify({ id: "synthetic-parent", fullName: "Synthetic Parent", role: "parent" }) },
-    window: { matchMedia: () => ({ matches: false }) },
+    orb, statusEl, hintEl, cardEl,
+    user: { id: "synthetic-parent", fullName: "Synthetic Parent", role: "parent" },
+    console,
+    window: { location: { hostname: "ypia.example" } },
     navigator: { mediaDevices: { getUserMedia: async () => {
       lifecycleEvents.push("microphone");
       return { getTracks: () => [
@@ -173,6 +172,8 @@ function voiceHarness({ registration, syncResponse, endSession, signedUrlFails =
         sessions.push(session);
         callbacks.onConnect({ conversationId: session.id });
         return {
+          getInputVolume: () => 0,
+          getOutputVolume: () => 0,
           endSession: async () => {
             session.endCalls += 1;
             if (endSession) return endSession(session);
@@ -182,14 +183,14 @@ function voiceHarness({ registration, syncResponse, endSession, signedUrlFails =
       },
     },
   });
-  vm.runInContext(`${voiceSource}\nglobalThis.voiceTest = { startConversation, endConversation };`, context);
-  return { ...context.voiceTest, button, status, classes, sessions, syncRequests, lifecycleEvents };
+  vm.runInContext(`${voiceSource}\nglobalThis.voiceTest = initVoice({ orb, statusEl, hintEl, cardEl, user });`, context);
+  const { start, end } = context.voiceTest;
+  return { startConversation: start, endConversation: end, ui, status: statusEl, sessions, syncRequests, lifecycleEvents };
 }
 
 function assertIdle(harness) {
-  assert.equal(harness.button.disabled, false);
-  assert.equal(harness.status.textContent, "Tap to talk");
-  assert.equal(harness.classes.has("is-active"), false);
+  assert.equal(harness.ui.state, "idle");
+  assert.equal(harness.status.textContent, IDLE_STATUS);
 }
 
 test("permission-check tracks stop before SDK startup", async () => {
@@ -197,6 +198,7 @@ test("permission-check tracks stop before SDK startup", async () => {
   await harness.startConversation();
   assert.deepEqual(harness.lifecycleEvents,
     ["microphone", "stop-track-1", "stop-track-2", "signed-url", "sdk-start"]);
+  assert.equal(harness.ui.state, "listening");
   await harness.endConversation();
   await flush();
 });
@@ -208,9 +210,11 @@ test("permission-check tracks are released even when signed-URL retrieval fails"
     ["microphone", "stop-track-1", "stop-track-2", "signed-url"]);
   assert.equal(harness.sessions.length, 0);
   assert.equal(harness.syncRequests.length, 0);
-  assert.equal(harness.button.disabled, false);
-  assert.equal(harness.classes.has("is-connecting"), false);
-  assert.equal(harness.status.textContent, "Connection failed. Tap to retry.");
+  assert.equal(harness.ui.state, "error");
+  assert.equal(harness.status.textContent, "Couldn’t connect");
+  // The parent can simply tap again.
+  await harness.startConversation();
+  assert.equal(harness.lifecycleEvents.filter((event) => event === "signed-url").length, 2);
 });
 
 for (const termination of ["explicit end", "disconnect"]) {
@@ -218,14 +222,14 @@ for (const termination of ["explicit end", "disconnect"]) {
     const harness = voiceHarness();
     await harness.startConversation();
     const session = harness.sessions[0];
-    session.callbacks.onError();
+    session.callbacks.onError("synthetic SDK error");
     await harness.startConversation();
     await flush();
-    assert.equal(harness.sessions.length, 1);
+    assert.equal(harness.sessions.length, 1, "a second tap during an error does not open a second session");
     assert.equal(harness.syncRequests.length, 0);
     assert.equal(session.endCalls, 0);
-    assert.equal(harness.classes.has("is-active"), true);
-    assert.equal(harness.status.textContent, "Voice error. Tap to end and retry.");
+    assert.equal(harness.ui.state, "error");
+    assert.equal(harness.status.textContent, "Something went wrong");
     if (termination === "explicit end") await harness.endConversation();
     else session.callbacks.onDisconnect();
     session.callbacks.onDisconnect();
@@ -283,14 +287,13 @@ test("late callbacks and old sync completion leave a new session intact", async 
   await harness.endConversation();
   await harness.startConversation();
   old.callbacks.onDisconnect();
-  old.callbacks.onError();
+  old.callbacks.onError("late error");
   old.callbacks.onModeChange({ mode: "speaking" });
   old.callbacks.onConnect({ conversationId: old.id });
   syncResponse.resolve(response("synced"));
   await flush();
-  assert.equal(harness.button.disabled, false);
-  assert.equal(harness.status.textContent, "Tap to end");
-  assert.equal(harness.classes.has("is-active"), true);
+  assert.equal(harness.ui.state, "listening");
+  assert.equal(harness.status.textContent, "I’m listening…");
   assert.equal(harness.syncRequests.length, 1);
   await harness.endConversation();
   await flush();
@@ -311,4 +314,13 @@ test("repeated end attempts invoke SDK endSession only once", async () => {
   await ending;
   await flush();
   assert.equal(harness.syncRequests.length, 1);
+});
+
+test("the agent's caregiver request is sent once, and failures are never reported as sent", async () => {
+  const harness = voiceHarness();
+  await harness.startConversation();
+  const tools = harness.sessions[0].callbacks.clientTools;
+  const empty = await tools.create_caregiver_action({ text: "   " });
+  assert.equal(empty.status, "error");
+  assert.match(empty.message, /NOT sent/);
 });

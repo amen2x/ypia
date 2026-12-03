@@ -83,7 +83,7 @@ test("appointment parsing rejects invalid, incomplete, and rollover values", () 
 async function main() {
   await asyncTest("caregiver upload keeps its existing read-only response shape", async () => {
     process.env.YPIA_TEST_ALLOW_JSON_UPLOAD = "1"; // lets this test bypass the AI; real uploads reject .json
-    const server = createApp().listen(0, "127.0.0.1");
+    const server = createApp({ requireSignIn: false }).listen(0, "127.0.0.1");
     await new Promise<void>((resolve) => server.once("listening", resolve));
     try {
       const address = server.address();
@@ -114,7 +114,7 @@ async function main() {
   const pool = getPool();
 
   const susanUser = await pool.query<{ id: string }>("SELECT id FROM users WHERE email = 'susan.demo@ypia.test'");
-  const otherUser = await pool.query<{ id: string }>("SELECT id FROM users WHERE email = 'test@gmail.com'");
+  const otherUser = await pool.query<{ id: string }>("SELECT id FROM users WHERE email = 'other.parent@ypia.test'");
 
   if (susanUser.rows.length === 0) {
     console.log("Synthetic demo parent susan.demo@ypia.test not found — skipping DB-backed tests.");
@@ -407,7 +407,7 @@ async function main() {
           });
           await cleanup();
         } else {
-          console.log("test@gmail.com not found — skipping unauthorized-confirm test.");
+          console.log("other.parent@ypia.test not found — skipping unauthorized-confirm test.");
         }
       } finally {
         await cleanup();

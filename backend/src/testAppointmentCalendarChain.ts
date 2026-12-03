@@ -130,7 +130,7 @@ test("offline appointment lookup, voice tools, routes, storage, rendering, and c
   const localFetch = globalThis.fetch;
   t.mock.method(globalThis, "fetch", async () => { throw new Error("External service calls are forbidden"); });
   const server = await new Promise<Server>((resolve, reject) => {
-    const listener = createApp().listen(0, "127.0.0.1", () => resolve(listener));
+    const listener = createApp({ requireSignIn: false }).listen(0, "127.0.0.1", () => resolve(listener));
     listener.once("error", reject);
   });
   try {
