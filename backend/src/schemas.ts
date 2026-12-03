@@ -33,21 +33,27 @@ export const extractedDocumentSchema = z.object({
   instructions: z.array(z.string().min(1))
 });
 
+// Emails are compared case-insensitively everywhere, so they are stored trimmed and lowercased.
+const emailField = z.string().trim().toLowerCase().max(254, "That email address is too long").email("Please enter a full email address");
+
+export const RELATIONSHIPS = ["son", "daughter", "child", "grandchild", "grandson", "granddaughter", "spouse", "sibling", "sister", "brother", "friend", "caregiver", "other"] as const;
+
 export const signupSchema = z
   .object({
     role: z.enum(["parent", "child"]),
-    fullName: z.string().min(1),
-    email: z.string().email(),
-    password: z.string().min(8),
-    parentEmail: z.string().email().optional(),
-    relationship: z.string().min(1).optional()
+    fullName: z.string().trim().min(1, "Please enter your name").max(100, "Please use a shorter name"),
+    email: emailField,
+    // bcrypt only reads the first 72 bytes of a password, so longer ones are refused rather than silently cut.
+    password: z.string().min(8, "Your password needs at least 8 characters").refine((value) => Buffer.byteLength(value, "utf8") <= 72, "Please use a password of at most 72 characters"),
+    parentEmail: emailField.optional(),
+    relationship: z.enum(RELATIONSHIPS).optional()
   })
   .refine((data) => data.role !== "child" || !!data.parentEmail, {
-    message: "parentEmail is required when role is child",
+    message: "Please enter your parent's email address",
     path: ["parentEmail"]
   });
 
 export const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1)
+  email: emailField,
+  password: z.string().min(1, "Please enter your password").max(200)
 });

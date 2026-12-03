@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
+import { reserve } from "./usageBudget.js";
 import { getPool } from "../db.js";
 
 // ---------------------------------------------------------------------
@@ -190,6 +191,9 @@ export async function callGeminiForReview(
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return reviewFailure("configuration", "GEMINI_API_KEY is not configured");
+  }
+  if (!(await reserve("memory_review", null)).allowed) {
+    return reviewFailure("configuration", "daily memory-review allowance used up");
   }
 
   let client: GoogleGenAI;

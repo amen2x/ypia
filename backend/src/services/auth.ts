@@ -1,8 +1,13 @@
 import bcrypt from "bcrypt";
 import { randomUUID } from "node:crypto";
 import { getPool } from "../db.js";
+import { demoPersonaForEmail } from "./demoSandbox.js";
+import type { LinkStatus } from "./family.js";
 
 const SALT_ROUNDS = 12;
+// A bcrypt hash of a random string (made once per process), compared against when an email has no account.
+let timingDummyHash: Promise<string> | null = null;
+const dummyHash = () => (timingDummyHash ??= bcrypt.hash(randomUUID(), SALT_ROUNDS));
 
 export class AuthError extends Error {}
 
@@ -24,7 +29,16 @@ export async function createAccount(input: SignupInput): Promise<{ userId: strin
   try {
     await client.query("BEGIN");
 
-    const existing = await client.query("SELECT id FROM users WHERE email = $1", [input.email]);
+    // The demo family's addresses open a private demo instead; nobody can register them.
+    if (demoPersonaForEmail(input.email)) {
+      throw new AuthError("That email address is used by the demo. Please use your own email address.");
+    }
+
+    // Real accounts only: every demo sandbox has its own copy of the demo addresses.
+    const existing = await client.query(
+      "SELECT id FROM users WHERE lower(email) = lower($1) AND demo_sandbox_id IS NULL",
+      [input.email]
+    );
     if (existing.rows.length > 0) {
       throw new AuthError("An account with that email already exists");
     }
@@ -52,7 +66,7 @@ export async function createAccount(input: SignupInput): Promise<{ userId: strin
         `SELECT p.id, p.user_id
          FROM parents p
          JOIN users u ON u.id = p.user_id
-         WHERE u.email = $1`,
+         WHERE lower(u.email) = lower($1) AND u.demo_sandbox_id IS NULL`,
         [input.parentEmail]
       );
 
@@ -80,19 +94,20 @@ export async function createAccount(input: SignupInput): Promise<{ userId: strin
 export async function verifyLogin(
   email: string,
   password: string
-): Promise<{ id: string; fullName: string; role: AccountRole; parentId: string | null }> {
+): Promise<{ id: string; fullName: string; role: AccountRole; parentId: string | null; linkStatus?: LinkStatus | null }> {
   const pool = getPool();
   const result = await pool.query<{ id: string; full_name: string; password_hash: string }>(
-    "SELECT id, full_name, password_hash FROM users WHERE email = $1",
+    "SELECT id, full_name, password_hash FROM users WHERE lower(email) = lower($1) AND demo_sandbox_id IS NULL",
     [email]
   );
 
-  if (result.rows.length === 0) {
+  // Spend the same bcrypt time whether or not the account exists, so response timing does not reveal
+  // which email addresses have accounts.
+  const user = result.rows[0];
+  const matches = await bcrypt.compare(password, user?.password_hash ?? (await dummyHash()));
+  if (!user) {
     throw new AuthError("Invalid email or password");
   }
-
-  const user = result.rows[0];
-  const matches = await bcrypt.compare(password, user.password_hash);
 
   if (!matches) {
     throw new AuthError("Invalid email or password");
@@ -107,30 +122,26 @@ export async function verifyLogin(
     return { id: user.id, fullName: user.full_name, role: "parent", parentId: parentRow.rows[0].id };
   }
 
-  // Auto-approve on login: if this account has a pending link to a parent,
-  // logging in successfully is treated as confirmation and flips it to approved.
-    const relationshipRow = await pool.query<{ parent_id: string; parent_user_id: string; status: string }>(
-      `SELECT pr.parent_id, p.user_id AS parent_user_id, pr.status
-       FROM parent_relationships pr
-       JOIN parents p ON p.id = pr.parent_id
-       WHERE pr.user_id = $1
-       LIMIT 1`,
-      [user.id]
-    );
+  // A family member. Their link only counts once the parent has approved it (see services/family.ts);
+  // logging in never approves anything.
+  const relationshipRow = await pool.query<{ parent_id: string; status: string }>(
+    `SELECT parent_id, status
+     FROM parent_relationships
+     WHERE user_id = $1
+     ORDER BY CASE status WHEN 'approved' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, created_at ASC
+     LIMIT 1`,
+    [user.id]
+  );
 
   if (relationshipRow.rows.length > 0) {
-    const { parent_id: parentId, parent_user_id: parentUserId, status } = relationshipRow.rows[0];
-
-    if (status === "pending") {
-      await pool.query(
-        `UPDATE parent_relationships
-         SET status = 'approved', approved_by = $2, approved_at = NOW()
-         WHERE user_id = $1 AND parent_id = $3`,
-        [user.id, parentUserId, parentId]
-      );
-    }
-
-    return { id: user.id, fullName: user.full_name, role: "caregiver", parentId };
+    const { parent_id: parentId, status } = relationshipRow.rows[0];
+    return {
+      id: user.id,
+      fullName: user.full_name,
+      role: "caregiver",
+      parentId: status === "approved" ? parentId : null,
+      linkStatus: status as LinkStatus,
+    };
   }
 
   throw new AuthError("Account role could not be determined");

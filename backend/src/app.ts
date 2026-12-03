@@ -59,6 +59,21 @@ import { streakRoutes } from "./streakRoutes.js";
 import { calendarRoutes, isCalendarDate } from "./calendarRoutes.js";
 
 import { getParentBackground, isValidScheduleRange, resolveTimezone, getParentSchedule } from "./services/parentContext.js";
+import { bindSessionUser, canAccessParent, endSession, readSession, requireSession, startSession } from "./session.js";
+import { decideFamilyRequest, describeSessionUser, isOwnParentProfile, listFamilyForParent } from "./services/family.js";
+import {
+  clientKey,
+  createSandbox,
+  DEMO_PASSWORD,
+  demoPersonaForEmail,
+  DemoUnavailableError,
+  isDemoPersona,
+  sandboxPerson,
+  sandboxStatus,
+  type DemoPersona,
+} from "./services/demoSandbox.js";
+import { budgetMessage, reserve } from "./services/usageBudget.js";
+import { allowedOrigins, apiHeaders, clientIp, rateLimit, sameOriginOnly } from "./protection.js";
 
 
 const MAX_ACTION_TEXT_LENGTH = 500;
@@ -177,16 +192,16 @@ const backgroundUpload = multer({
     if (allowedExts.includes(ext) || allowedMimes.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error("Only text or JSON files (.txt, .json, .md, .csv) are accepted"));
+      cb(clientError(400, "Only text or JSON files (.txt, .json, .md, .csv) are accepted"));
     }
-  }
+  },
+  limits: { fileSize: 256 * 1024, files: 1 }
 });
-const ALLOWED_ORIGINS = [
-  "http://localhost:5000",
-  "http://127.0.0.1:5000",
-  "http://localhost:3000",
-  "http://127.0.0.1:3000"
-];
+
+// An error whose message is meant for the person using the app (anything else is logged, not shown).
+function clientError(status: number, message: string): Error {
+  return Object.assign(new Error(message), { status, userMessage: true });
+}
 
 async function processUpload(file: Express.Multer.File, extension: string) {
   const temporaryDirectory = await mkdtemp(path.join(tmpdir(), "tigerhacks-document-"));
@@ -239,6 +254,18 @@ function errorHandler(error: unknown, _request: Request, response: Response, _ne
     return;
   }
 
+  // Errors raised on purpose for the user (clientError) and body-parser / multer input errors.
+  const { status, userMessage } = (error ?? {}) as { status?: unknown; userMessage?: unknown };
+  if (typeof status === "number" && status >= 400 && status < 500) {
+    const message = userMessage === true && error instanceof Error ? error.message : status === 413 ? "That is too large to send." : "That request could not be read.";
+    response.status(status).json({ error: message });
+    return;
+  }
+  if (error instanceof multer.MulterError) {
+    response.status(error.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: error.code === "LIMIT_FILE_SIZE" ? "That file is too large." : "That file could not be read." });
+    return;
+  }
+
   if (error instanceof DatabaseConfigurationError) {
     console.error("Database configuration error:", error.message);
     response.status(500).json({ error: "Database is not configured on the server" });
@@ -247,18 +274,95 @@ function errorHandler(error: unknown, _request: Request, response: Response, _ne
 
   console.error("Unhandled request error:", error);
 
-  const message = error instanceof Error ? error.message : "Document processing failed";
-  response.status(400).json({ error: message });
+  // Database and network failures carry internal details (host names, SQL); never send those out.
+  if (isInfrastructureError(error)) {
+    response.status(503).json({ error: "Y.P.I.A. can't reach its database right now. Please try again in a moment.", code: "unavailable" });
+    return;
+  }
+
+  // Anything else is a bug on our side: say so without exposing internals.
+  response.status(500).json({ error: "Something went wrong on our side. Please try again.", code: "internal" });
+}
+
+const NETWORK_ERROR_CODES = new Set(["ENOTFOUND", "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "EHOSTUNREACH", "ENETUNREACH"]);
+
+function isInfrastructureError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const { code, severity } = error as { code?: unknown; severity?: unknown };
+  // pg's DatabaseError always carries a severity; connection failures carry a Node network code.
+  return typeof severity === "string" || (typeof code === "string" && NETWORK_ERROR_CODES.has(code));
+}
+
+// Routes with a parent id in the path: only the parent herself or an approved family member.
+async function requireParentAccess(request: Request, response: Response, next: NextFunction): Promise<void> {
+  const userId = response.locals.userId as string | undefined;
+  if (!userId) {
+    next(); // sign-in not enforced (tests)
+    return;
+  }
+  try {
+    if (await canAccessParent(userId, String(request.params.id))) {
+      next();
+      return;
+    }
+    response.status(403).json({ error: "You don't have access to this person's care." });
+  } catch (error) {
+    next(error);
+  }
 }
 
 function parseUserId(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
 }
 
-export function createApp() {
+export interface AppOptions {
+  // Off only in tests that exercise route logic directly with an explicit userId.
+  requireSignIn?: boolean;
+}
+
+const authLimiter = rateLimit({
+  name: "sign-in",
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  key: (request) => `ip:${clientIp(request)}`,
+  message: "Too many sign-in attempts. Please wait a few minutes and try again.",
+});
+const accountLimiter = rateLimit({
+  name: "sign-in per account",
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  key: (request) => {
+    const email = (request.body as { email?: unknown } | undefined)?.email;
+    return typeof email === "string" ? `email:${email.trim().toLowerCase()}` : null;
+  },
+  message: "Too many sign-in attempts for this account. Please wait 15 minutes and try again.",
+});
+const signupLimiter = rateLimit({ name: "sign-up", windowMs: 60 * 60 * 1000, max: 10, key: (request) => `ip:${clientIp(request)}` });
+const demoLimiter = rateLimit({
+  name: "demo",
+  windowMs: 60 * 60 * 1000,
+  max: 40,
+  key: (request) => `ip:${clientIp(request)}`,
+  message: "Too many demos were opened from this connection. Please try again in a little while.",
+});
+const uploadLimiter = rateLimit({
+  name: "upload",
+  windowMs: 10 * 60 * 1000,
+  max: 12,
+  key: (_request, response) => (response.locals.userId ? `user:${response.locals.userId}` : null),
+  message: "That's a lot of uploads at once. Please wait a few minutes and try again.",
+});
+
+export function createApp({ requireSignIn = true }: AppOptions = {}) {
   const app = express();
-  app.use(cors({ origin: ALLOWED_ORIGINS }));
-  app.use(express.json());
+  app.disable("x-powered-by");
+  // In production the backend sits behind nginx on the same machine; trust its X-Forwarded-* headers only.
+  app.set("trust proxy", "loopback");
+  app.use(apiHeaders);
+  app.use(cors({ origin: [...allowedOrigins()], credentials: true }));
+  app.use(sameOriginOnly);
+  app.use(express.json({ limit: "200kb" }));
+  if (requireSignIn) app.use(requireSession);
   app.use("/api/calendar", calendarRoutes);
 
   app.get("/api/health", (_request, response) => {
@@ -285,6 +389,20 @@ export function createApp() {
     }
 
     try {
+      // The voice assistant is the parent's: it acts on her own care record.
+      const userId = response.locals.userId as string | undefined;
+      const ownParentId = userId ? await getParentIdForUser(userId) : null;
+      if (userId && !(ownParentId && (await isOwnParentProfile(userId, ownParentId)))) {
+        response.status(403).json({ error: "The voice assistant is for the parent's own account.", code: "not_parent" });
+        return;
+      }
+      // Each voice session costs money: demo sandboxes get a few, and there is a daily ceiling.
+      const budget = await reserve("voice_session", response.locals.demoSandboxId as string | null);
+      if (!budget.allowed) {
+        response.status(429).json({ error: budgetMessage("voice_session", budget), code: "voice_limit" });
+        return;
+      }
+
       const elevenLabsResponse = await fetch(
         `https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=${encodeURIComponent(agentId)}`,
         { headers: { "xi-api-key": apiKey } }
@@ -388,7 +506,7 @@ export function createApp() {
     }
   });
 
-  app.post("/api/documents", acceptDocument, async (request, response, next) => {
+  app.post("/api/documents", uploadLimiter, acceptDocument, bindSessionUser, async (request, response, next) => {
     if (!request.file) {
       sendUploadError(response, new DocumentUploadError("no_file"));
       return;
@@ -430,6 +548,13 @@ export function createApp() {
           response.json(await duplicateResponse(parentId, existing));
           return;
         }
+      }
+
+      // Reading a document is a paid Gemini call: demo sandboxes get a few, and there is a daily ceiling.
+      const budget = await reserve("document_reading", response.locals.demoSandboxId as string | null);
+      if (!budget.allowed) {
+        response.status(429).json({ error: budgetMessage("document_reading", budget), code: "reading_limit" });
+        return;
       }
 
       const extracted = await processUpload(request.file, validated.extension);
@@ -1065,7 +1190,8 @@ export function createApp() {
     }
   });
 
-  app.post("/api/signup", async (request, response, next) => {
+  // ---- accounts and sessions
+  app.post("/api/signup", signupLimiter, async (request, response, next) => {
     const parsed = signupSchema.safeParse(request.body);
 
     if (!parsed.success) {
@@ -1075,13 +1201,34 @@ export function createApp() {
 
     try {
       const { userId } = await createAccount(parsed.data);
-      response.status(201).json({ userId });
+      await startSession(request, response, userId);
+      response.status(201).json({ userId, user: await describeSessionUser(userId) });
     } catch (error: unknown) {
       next(error);
     }
   });
 
-  app.post("/api/login", async (request, response, next) => {
+  // Opens a private demo sandbox and signs this browser in as one of the demo family.
+  async function openDemo(request: Request, response: Response, persona: DemoPersona): Promise<void> {
+    const sandbox = await createSandbox(clientKey(clientIp(request)));
+    await startSession(request, response, sandbox.people[persona], sandbox.expiresAt);
+    response.status(201).json({ user: await describeSessionUser(sandbox.people[persona]), demo: { expiresAt: sandbox.expiresAt.toISOString(), persona } });
+  }
+
+  function sendDemoError(response: Response, error: unknown, next: NextFunction): void {
+    if (error instanceof DemoUnavailableError) {
+      response.status(error.reason === "busy" ? 503 : 429).json({
+        error: error.reason === "busy"
+          ? "The demo is very busy right now. Please try again in a few minutes."
+          : "Too many demos were opened from this connection. Please try again in a little while.",
+        code: `demo_${error.reason}`,
+      });
+      return;
+    }
+    next(error);
+  }
+
+  app.post("/api/login", authLimiter, accountLimiter, async (request, response, next) => {
     const parsed = loginSchema.safeParse(request.body);
 
     if (!parsed.success) {
@@ -1089,20 +1236,145 @@ export function createApp() {
       return;
     }
 
+    // The published demo logins open a private sandbox rather than a shared account, so visitors
+    // never see (or undo) each other's changes.
+    const persona = demoPersonaForEmail(parsed.data.email);
+    if (persona && parsed.data.password === DEMO_PASSWORD) {
+      try {
+        await openDemo(request, response, persona);
+      } catch (error: unknown) {
+        sendDemoError(response, error, next);
+      }
+      return;
+    }
+
     try {
       const user = await verifyLogin(parsed.data.email, parsed.data.password);
+      await startSession(request, response, user.id);
       response.json({ user });
     } catch (error: unknown) {
       next(error);
     }
   });
 
+  app.post("/api/demo/start", demoLimiter, async (request, response, next) => {
+    const persona = (request.body as { as?: unknown } | undefined)?.as ?? "susan";
+    if (!isDemoPersona(persona)) {
+      response.status(400).json({ error: "Choose Susan, Mike or Emma." });
+      return;
+    }
+    try {
+      await openDemo(request, response, persona);
+    } catch (error: unknown) {
+      sendDemoError(response, error, next);
+    }
+  });
+
+  // Inside a demo: become another member of the same sandbox family (e.g. Susan -> Mike).
+  app.post("/api/demo/switch", async (request, response, next) => {
+    const sandboxId = response.locals.demoSandboxId as string | null | undefined;
+    const persona = (request.body as { as?: unknown } | undefined)?.as;
+    if (!sandboxId) {
+      response.status(403).json({ error: "Switching people is only possible in the demo." });
+      return;
+    }
+    if (!isDemoPersona(persona)) {
+      response.status(400).json({ error: "Choose Susan, Mike or Emma." });
+      return;
+    }
+    try {
+      const person = await sandboxPerson(sandboxId, persona);
+      if (!person) {
+        await endSession(request, response);
+        response.status(401).json({ error: "This demo has ended. Please open a new one.", code: "signed_out" });
+        return;
+      }
+      await startSession(request, response, person.userId, person.expiresAt);
+      response.json({ user: await describeSessionUser(person.userId), demo: { expiresAt: person.expiresAt.toISOString(), persona } });
+    } catch (error: unknown) {
+      next(error);
+    }
+  });
+
+  app.post("/api/logout", async (request, response, next) => {
+    try {
+      await endSession(request, response);
+      response.json({ status: "signed_out" });
+    } catch (error: unknown) {
+      next(error);
+    }
+  });
+
+  // Who is signed in (null when nobody is), so pages can check before showing anything.
+  app.get("/api/session", async (request, response, next) => {
+    try {
+      const session = await readSession(request);
+      const user = session ? await describeSessionUser(session.userId) : null;
+      if (!user) {
+        response.json({ user: null, demo: null });
+        return;
+      }
+      const demo = session?.demoSandboxId ? await sandboxStatus(session.demoSandboxId, session.userId) : null;
+      response.json({ user, demo });
+    } catch (error: unknown) {
+      next(error);
+    }
+  });
+
+  // The parents this user may see: their own profile and approved family links only.
   app.get("/api/parents", async (_request, response, next) => {
     try {
+      const userId = response.locals.userId as string | undefined;
       const result = await getPool().query(
-        `SELECT id, full_name AS name, background_notes FROM parents ORDER BY full_name ASC`
+        `SELECT p.id, p.full_name AS name, p.background_notes
+         FROM parents p
+         WHERE $1::text IS NULL
+            OR p.user_id = $1
+            OR EXISTS (SELECT 1 FROM parent_relationships pr
+                       WHERE pr.parent_id = p.id AND pr.user_id = $1 AND pr.status = 'approved')
+         ORDER BY p.full_name ASC`,
+        [userId ?? null]
       );
       response.json(result.rows);
+    } catch (error: unknown) {
+      next(error);
+    }
+  });
+
+  // ---- family circle: the parent decides who sees her care
+  app.get("/api/parent/family", async (_request, response, next) => {
+    try {
+      const userId = response.locals.userId as string | undefined;
+      const parentId = userId ? await getParentIdForUser(userId) : null;
+      if (!userId || !parentId || !(await isOwnParentProfile(userId, parentId))) {
+        response.status(403).json({ error: "Only the parent can manage her family circle." });
+        return;
+      }
+      response.json({ family: await listFamilyForParent(parentId) });
+    } catch (error: unknown) {
+      next(error);
+    }
+  });
+
+  app.post("/api/parent/family/:memberId", async (request, response, next) => {
+    const decision = (request.body as Record<string, unknown> | undefined)?.decision;
+    if (decision !== "approve" && decision !== "decline") {
+      response.status(400).json({ error: "decision must be 'approve' or 'decline'" });
+      return;
+    }
+    try {
+      const userId = response.locals.userId as string | undefined;
+      const parentId = userId ? await getParentIdForUser(userId) : null;
+      if (!userId || !parentId || !(await isOwnParentProfile(userId, parentId))) {
+        response.status(403).json({ error: "Only the parent can manage her family circle." });
+        return;
+      }
+      const member = await decideFamilyRequest(parentId, userId, String(request.params.memberId), decision);
+      if (!member) {
+        response.status(404).json({ error: "That family member was not found." });
+        return;
+      }
+      response.json({ member });
     } catch (error: unknown) {
       next(error);
     }
@@ -1143,57 +1415,41 @@ export function createApp() {
   }
 });
 
+  // The parent this account belongs to: an APPROVED family link, or the user's own profile.
+  // A pending link stays pending (only the parent approves it), and an unlinked account gets 404,
+  // never somebody else's parent.
   app.get("/api/users/:id/parent", async (request, response, next) => {
+    const sessionUser = response.locals.userId as string | undefined;
+    if (sessionUser && request.params.id !== sessionUser) {
+      response.status(403).json({ error: "You can only look up your own account." });
+      return;
+    }
     try {
       const pool = getPool();
-      const relResult = await pool.query<{ parent_id: string; status: string }>(
-        `SELECT parent_id, status FROM parent_relationships WHERE user_id = $1 LIMIT 1`,
+      const linked = await pool.query(
+        `SELECT p.id, p.full_name AS name, p.background_notes
+         FROM parent_relationships pr JOIN parents p ON p.id = pr.parent_id
+         WHERE pr.user_id = $1 AND pr.status = 'approved'
+         ORDER BY pr.approved_at ASC NULLS LAST
+         LIMIT 1`,
         [request.params.id]
       );
-      if (relResult.rows.length > 0) {
-        const { parent_id: parentId, status } = relResult.rows[0];
-        if (status === "pending") {
-          await pool.query(
-            `UPDATE parent_relationships
-             SET status = 'approved',
-                 approved_by = (SELECT user_id FROM parents WHERE id = $2),
-                 approved_at = NOW()
-             WHERE user_id = $1 AND parent_id = $2`,
-            [request.params.id, parentId]
-          );
-        }
-        const parentResult = await pool.query(
-          `SELECT id, full_name AS name, background_notes FROM parents WHERE id = $1`,
-          [parentId]
-        );
-        if (parentResult.rows.length > 0) {
-          response.json({ parentId, parent: parentResult.rows[0] });
-          return;
-        }
-      }
-
-      const parentSelf = await pool.query(
+      const own = linked.rows.length > 0 ? linked : await pool.query(
         `SELECT id, full_name AS name, background_notes FROM parents WHERE user_id = $1 LIMIT 1`,
         [request.params.id]
       );
-      if (parentSelf.rows.length > 0) {
-        response.json({ parentId: parentSelf.rows[0].id, parent: parentSelf.rows[0] });
+      if (own.rows.length > 0) {
+        response.json({ parentId: own.rows[0].id, parent: own.rows[0] });
         return;
       }
-
-      const fallbackParent = await pool.query(
-        `SELECT id, full_name AS name, background_notes FROM parents LIMIT 1`
-      );
-      if (fallbackParent.rows.length > 0) {
-        response.json({ parentId: fallbackParent.rows[0].id, parent: fallbackParent.rows[0], fallback: true });
-        return;
-      }
-
-      response.status(404).json({ error: "No parent found" });
+      // Not linked yet (or still waiting for the parent to say yes): an ordinary state, not an error.
+      response.json({ parentId: null, parent: null });
     } catch (error: unknown) {
       next(error);
     }
   });
+
+  app.use("/api/parents/:id", requireParentAccess);
 
   app.get("/api/parents/:id", async (request, response, next) => {
     try {
@@ -1232,6 +1488,7 @@ export function createApp() {
   app.put(
     "/api/parents/:id/background/upload",
     backgroundUpload.single("file"),
+    bindSessionUser,
     async (request, response, next) => {
       if (!request.file) {
         response.status(400).json({ error: "A .txt or .json file is required" });
@@ -1289,6 +1546,11 @@ export function createApp() {
 
   app.post("/api/parents/:id/schedule/score", async (request, response, next) => {
     try {
+      const budget = await reserve("schedule_review", response.locals.demoSandboxId as string | null);
+      if (!budget.allowed) {
+        response.status(429).json({ error: budgetMessage("schedule_review", budget), code: "review_limit" });
+        return;
+      }
       const scoredEvents = await scoreUnreviewedSchedule(request.params.id);
       response.json({ scoredEvents });
     } catch (error: unknown) {

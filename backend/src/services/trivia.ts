@@ -1,4 +1,5 @@
 import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { reserve } from "./usageBudget.js";
 import { z } from "zod";
 import { getPool } from "../db.js";
 
@@ -318,6 +319,10 @@ async function askGemini(parent: TriviaParent, inputs: TriviaInputs, count: numb
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     console.warn("Trivia: GEMINI_API_KEY is not set, using backup questions");
+    return [];
+  }
+  if (!(await reserve("trivia", null)).allowed) {
+    console.warn("Trivia: today's Gemini allowance is used up, using backup questions");
     return [];
   }
 
