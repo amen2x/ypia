@@ -1,46 +1,15 @@
-# Backend foundation
+# Y.P.I.A. API
 
-This standalone TypeScript module validates extracted healthcare document data, enriches medications with public RxNorm identifiers, and prints the result as JSON. It accepts local JSON samples plus JPG, JPEG, PNG, and PDF documents. All included samples contain synthetic patient data.
+Express 5 + TypeScript (run directly with `tsx`, no build step). See the [main README](../README.md) to run the whole app and [docs/architecture.md](../docs/architecture.md) for how it works.
 
-## Setup
+| Command | What it does |
+|---|---|
+| `npm run dev:local` | API on :3000 with its own embedded Postgres on :5433 (data in `.local-db/`), restarting on changes |
+| `npm start` / `npm run dev` | API against `DATABASE_URL` from `.env` |
+| `npm run db:setup` | Apply pending migrations from `db/migrations/` (the server also does this on start) |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm test` | All suites on a fresh test database (`TEST_DATABASE_URL`, or a throwaway embedded Postgres) |
+| `npm test -- auth calendar` | Only suites whose file name contains one of the words |
+| `npm run test:live-pipeline -- samples/synthetic/demo-visit-summary.pdf` | Read one document with the real Gemini API (needs `GEMINI_API_KEY` in `.env`) and print the validated result |
 
-From this directory:
-
-```sh
-npm install
-npm run typecheck
-npm run test-pipeline
-```
-
-Run a specific sample with:
-
-```sh
-npm run test-pipeline -- samples/sample-after-visit.json
-```
-
-For an image or PDF, set `GEMINI_API_KEY` in your local environment and run:
-
-```sh
-npm run test-pipeline -- samples/test-medication.jpg
-npm run test-pipeline -- samples/test-document.pdf
-```
-
-`documentExtractor` preserves the existing JSON path by reading and validating it locally. For images and PDFs, it sends the file as inline media to Gemini `gemini-3.8-flash`, requests structured JSON, and validates the response with the same Zod schema. Gemini is instructed to extract only visible document information and never provide medical advice.
-
-The RxNorm service calls the official public RxNorm REST API to look up medication names. If the service is unavailable, malformed, or cannot find a match, the pipeline still completes and returns `null` RxNorm fields for that medication.
-
-## Upload API
-
-Start the backend with:
-
-```sh
-npm run start
-```
-
-Upload a supported JSON, JPG, JPEG, PNG, or PDF file as multipart form field `document`:
-
-```sh
-curl -F "document=@samples/test-medication.png" http://localhost:3000/api/documents
-```
-
-The endpoint runs `extractDocument`, validates the extracted document, normalizes medications with RxNorm, and returns the normalized JSON. Uploads are written to a temporary directory only for processing, then removed.
+Layout: `src/app.ts` (routes), `src/session.ts` and `src/protection.ts` (sign-in, limits, headers), `src/services/` (domain logic), `src/test*.ts` (suites), `db/migrations/` (schema), `samples/synthetic/` (made-up documents for testing).

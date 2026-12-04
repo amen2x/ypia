@@ -1,209 +1,183 @@
-# Y.P.I.A (Your Parent Is Aging)
+# Y.P.I.A. (Your Parent Is Aging)
 
-**One calm place where an aging parent stays independent and their family stays close.**
-Built at **TigerHacks 2026**.
-**[Live Demo](https://yourparentsareaging.duckdns.org)**  
-**[Devpost](PASTE-DEVPOST-LINK-HERE)**
+**One calm place where an aging parent stays independent and her family stays close.**
 
-![Family dashboard](docs/images/family-dashboard.png)
+Built by a team of four at **TigerHacks 2026**, where it won **Best Use of ElevenLabs** and **Best Domain Name**.
 
----
+**[Try the live demo](https://yourparentsareaging.duckdns.org)**: press *Susan's view* or *Mike's view*. No sign-up needed, and each visitor gets a private copy of the sample family.
 
-## Table of Contents
-- [Overview](#overview)
-- [Our Story](#our-story)
-- [The Problem We're Solving](#the-problem-were-solving)
-- [Features](#features)
-- [How the Scores Work](#how-the-scores-work)
-- [How to Use](#how-to-use)
-- [Tech Stack](#tech-stack)
-- [Architecture](#architecture)
-- [Data We Use and Collect](#data-we-use-and-collect)
-- [Known Limitations](#known-limitations)
-- [Getting Started](#getting-started)
-- [The Team](#the-team)
-- [AI Acknowledgment](#ai-acknowledgment)
+[![CI](https://github.com/amen2x/ypia/actions/workflows/ci.yml/badge.svg)](https://github.com/amen2x/ypia/actions/workflows/ci.yml)
+
+| The family's dashboard | The parent's home |
+|---|---|
+| ![Mike's overview: Susan's requests, upcoming events and recent confirmed changes](docs/images/family-overview.png) | ![Susan's home: a family request to approve, her day, her medicines and the voice assistant](docs/images/parent-home.png) |
 
 ---
 
-## Overview
-Y.P.I.A is a web app with two sides:
-
-- **For the parent:** a simple, large-text page with a voice assistant, document upload, and brain games.
-- **For the family:** a caregiver dashboard that brings her calendar, a weekly check-in streak, a mood chart, a to-do list, documents, and a doctor-visit summary into one place.
-
-Both sides share one database, so what the parent does shows up for the family, and what the family plans shows up for the parent.
+## Contents
+- [What it does](#what-it-does)
+- [Our story](#our-story)
+- [Try it](#try-it)
+- [How it works](#how-it-works)
+- [Run it locally](#run-it-locally)
+- [Tests](#tests)
+- [Deployment](#deployment)
+- [Security and privacy](#security-and-privacy)
+- [Limitations](#limitations)
+- [The team](#the-team)
+- [AI acknowledgment](#ai-acknowledgment)
 
 ---
 
-## Our Story
+## What it does
+
+Y.P.I.A. has two sides that share one care record.
+
+### For the parent: large text, few steps, a voice when typing is hard
+- **Talk to Y.P.I.A.** (ElevenLabs voice agent). She can ask "What's my next appointment?", "What medicines do I take?" or "What changed at my last visit?", or ask for help ("Could someone drive me to my recheck?"). Requests go straight to her family's task list. After a conversation, Gemini suggests facts worth remembering, and each one is checked before it is saved.
+- **Add a document.** She photographs or uploads a prescription, visit summary or appointment letter. Gemini reads it, medication names are matched with RxNorm, and she sees *"Here's what I found. Please check it"*. She can edit or remove anything before she confirms. Nothing reaches her care record until she does.
+- **Her day and her medicines**, from confirmed records only.
+- **She decides who sees her care.** When a relative signs up, she gets a "Yes, allow / Not now" card. She can remove anyone later.
+- **Brain games:** trivia about her own life and interests (written by Gemini, with a built-in backup), Sudoku and Solitaire. Timing and accuracy are recorded quietly.
+
+### For the family: one place instead of a dozen phone calls
+- **Overview:** what needs attention, what's coming up and what recently changed, with a weekly check-in streak.
+- **Tasks:** her requests and the family's own tasks, with due dates and times.
+- **Schedule:** her calendar, with attended or missed status and motivational activity points reviewed by Gemini. Add any event to Google Calendar, or download it as an `.ics` file.
+- **Medications** and **Documents:** confirmed information only. A document she hasn't reviewed yet is shown as "Awaiting confirmation", never as fact.
+- **Changes:** what differs between her last two confirmed visit documents, plus talking points for the next visit (copy or print).
+- **Notes:** what she enjoys and how she likes her day, which the voice assistant also draws on.
+
+| What changed, and talking points | Her documents, reviewed before saving | On a phone |
+|---|---|---|
+| ![Changes view with talking points](docs/images/family-changes.png) | ![Susan's documents, one waiting for her review](docs/images/parent-documents.png) | ![Susan's home on a phone](docs/images/parent-phone.png) |
+
+---
+
+## Our story
 Ten years ago, I watched my great-grandmother slowly decline, both mentally and physically. Like many families, we felt it together, especially my mother and grandmother, who carried much of her care. They kept track of her doctor's appointments, sorted through insurance paperwork and phone calls, and made sure nothing slipped through the cracks, all while managing their own jobs and lives. That experience stayed with me. Our elders deserve dignity, autonomy, and connection in the later years of their lives, and so do the children and grandchildren who care for them. That is why our team chose to build this project for TigerHacks.
 
----
-
-## The Problem We're Solving
-Aging often starts with small changes: a missed pill, a forgotten appointment, a word that takes longer to find. Parents tend to brush it off, and children who live far away usually find out only when something goes wrong. Y.P.I.A gives families one simple place to stay connected and notice these changes early, while the parent stays independent.
-
-### What we built
-- **For the parent:** a voice assistant that knows her schedule, medications, and background; document upload, where Gemini reads a prescription or visit summary and she confirms it before it is added to her care information; and brain games (trivia about her own life and interests, Sudoku, and Solitaire).
-- **For the family:** one dashboard with her calendar and points for her activities, a weekly check-in streak, a shared to-do list, shared documents, a doctor-visit summary, and a mood chart that adds a "check in" reminder after 4 low days in a row.
-
-### Our thought process
-- **We designed for two people:** the aging parent and their adult child. The parent's side had to be simple (large text, voice, few steps). The child's side had to fit on one calm page.
-- **Everyday activities instead of tests:** games she enjoys quietly record her accuracy and speed, and her calendar shows which events she attended or missed.
-- **AI helps, but people decide:** the parent confirms what Gemini reads, the backend double-checks what Gemini suggests, and the points are motivational, not medical.
-- **Connection, not surveillance:** the streak asks for just one check-in a week, and we chose not to track location.
+Aging often starts with small changes: a missed pill, a forgotten appointment, a word that takes longer to find. Parents tend to brush it off, and children who live far away usually find out only when something goes wrong. We designed for two people at once: the parent, whose side had to be simple and respectful, and the adult child, whose side had to fit on one calm page. Our guiding rules were **AI helps, but people decide**, and **connection, not surveillance**: no location tracking, and nothing shared without the parent's yes.
 
 | Our first idea map | How we planned to measure it |
 |---|---|
 | ![Idea map](docs/images/idea-map.png) | ![How we measure](docs/images/how-we-measure.png) |
 
-### What we didn't do (future work)
-- The mood chart and the family's prescriptions view use sample data; connecting them to real data is next.
-- Game accuracy and speed are recorded but not yet shown as a chart for the family.
-- The "Fact-check that message" tab is designed but not built.
-- Ideas we planned but did not build yet: movement data from Apple Health / Google Health, photo memories described by voice, and alerts to the family when trends drop.
-- Y.P.I.A is a hackathon prototype: it does not diagnose anything, and sign-in security is basic.
+---
+
+## Try it
+
+On the [live site](https://yourparentsareaging.duckdns.org) (or locally), press **Susan's view** (the parent) or **Mike's view** (her son). The sample family is Susan Carter, 74, her son Mike, and her granddaughter Emma, who has asked to join and is waiting for Susan to say yes. The banner at the top switches between them.
+
+Things to try:
+1. As **Susan**, approve Emma, then switch to **Emma** and see her dashboard appear.
+2. As **Susan**, open *Documents* → *Review and confirm* on the heart-clinic letter, then switch to **Mike** and find the new appointment in his *Schedule*.
+3. As **Mike**, open *Changes* for the dose change and the talking points.
+
+You can also sign in with the demo accounts directly. Each sign-in starts a fresh private copy that resets after two hours:
+
+| Person | Email | Password |
+|---|---|---|
+| Susan (parent) | `parent@gmail.com` | `123345678` |
+| Mike (son, approved) | `child@gmail.com` | `123345678` |
+| Emma (granddaughter, waiting) | `emma.carter@example.com` | `123345678` |
+
+To use your own accounts, sign up the parent first, then the family member with the parent's email. The parent approves the request from her home screen.
 
 ---
 
-## Features
+## How it works
 
-### For the parent
-- **Voice assistant (ElevenLabs):** tap to talk. It can look up her schedule, next appointment, medications, recent changes, and background, and it can send a request to her family's to-do list. After a conversation, Gemini suggests facts worth remembering, and the backend checks each one before saving it.
-- **Document upload:** upload a prescription, visit summary, or appointment sheet. Gemini pulls out medications and appointments, medication names are matched with RxNorm, and she reviews the result ("Does this look correct?") before it is added to her care information.
-- **Brain games:** Trivia, Sudoku (6x6), and Solitaire (Klondike), with large text and simple controls.
-- **Her own weekly streak:** grows each week she plays a game.
-
-### For the family
-- **Weekly check-in streak:** press "I checked on ..." at least once a week to keep the streak going.
-- **Calendar:** upcoming and past events, with attended or missed status, engagement points reviewed by Gemini, and a 7-day summary ("400 of 500 points earned, 4 of 5 events attended").
-- **Mood chart:** a monthly view with "Examine" and "Summary" buttons, and an automatic "check in" to-do after 4 low days in a row (sample data for now).
-- **To-do list:** set urgency, drag to reorder, track progress, and add an item to Google Calendar in one click. Requests the parent makes by voice show up here.
-- **Documents:** the documents the parent has uploaded, in one place.
-- **Summary report:** talking points for the next doctor visit.
-
----
-
-## How the Scores Work
-- **Trivia:** 10 questions. Questions 1, 5, and 10 are about her own life (facts saved in her profile, or a recent event from her calendar). The other 7 are about her interests and are written by Gemini, with a backup question bank if Gemini is slow. We save her accuracy, her accuracy on the memory questions, and her average seconds per answer. A short survey after the game asks what she enjoyed.
-- **Sudoku and Solitaire:** every move is timed and marked as allowed or not allowed. We save the average seconds per move, the number of wrong moves, and long pauses.
-- **Trends:** the game numbers are grouped by week so changes can be followed over time (available through the API, not yet charted).
-- **Calendar points:** for each day, Gemini splits 100 points across that day's events based on planning effort, social connection, and how much they matter to her routine. Attended events earn their points; missed events earn 0. These points are motivational only, not a health measure.
-- **Family streak:** weeks run Sunday to Saturday. Checking in again the same week keeps the number; checking in the next week adds 1; missing a whole week starts over at 1.
-- **Mood status:** the last 7 logged days give "Doing well", "Mixed", or "Needs attention".
-
----
-
-## How to Use
-1. **Sign up the parent** on the sign-up page.
-2. **Sign up a family member** using the parent's email so the two accounts are linked.
-3. **Log in as the parent** to talk to the assistant, upload documents, and play games.
-4. **Log in as the family member** to see the dashboard: check in, review the calendar (press "Review points with Gemini"), follow the mood chart, and manage to-dos.
-
----
-
-## Tech Stack
-
-- **Frontend:**
-  [![HTML5](https://img.shields.io/badge/HTML5-E34F26?logo=html5&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/HTML)
-  [![CSS3](https://img.shields.io/badge/CSS3-1572B6?logo=css3&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/CSS)
-  [![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
-  [![Jinja2](https://img.shields.io/badge/Jinja2-B41717?logo=jinja&logoColor=white)](https://jinja.palletsprojects.com/)
-
-- **Backend:**
-  [![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-  [![Flask](https://img.shields.io/badge/Flask-000000?logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
-  [![Node.js](https://img.shields.io/badge/Node.js-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-  [![Express](https://img.shields.io/badge/Express-000000?logo=express&logoColor=white)](https://expressjs.com/)
-  [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-
-- **Database:**
-  [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-  [![Tiger Data](https://img.shields.io/badge/Tiger_Data-FDB515)](https://www.tigerdata.com/)
-
-- **AI and APIs:**
-  [![Google Gemini](https://img.shields.io/badge/Google_Gemini-8E75B2?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
-  [![ElevenLabs](https://img.shields.io/badge/ElevenLabs-000000?logo=elevenlabs&logoColor=white)](https://elevenlabs.io/)
-  [![RxNorm](https://img.shields.io/badge/RxNorm-205493)](https://www.nlm.nih.gov/research/umls/rxnorm/)
-
-- **Development:**
-  [![npm](https://img.shields.io/badge/npm-CB3837?logo=npm&logoColor=white)](https://www.npmjs.com/)
-
----
-
-## Architecture
 ```mermaid
 flowchart LR
-  P[Parent page] --> F[Flask web server]
-  C[Family dashboard] --> F
-  F -->|/api requests| A[Express + TypeScript API]
-  A --> D[(PostgreSQL on Tiger Data)]
-  A --> G[Google Gemini]
-  A --> E[ElevenLabs voice]
-  A --> R[RxNorm]
+  B[Browser] --> N[nginx]
+  N -->|pages| F[Flask]
+  N -->|/api| X[Express + TypeScript]
+  X --> P[(PostgreSQL)]
+  X --> G[Gemini]
+  X --> E[ElevenLabs]
+  X --> R[RxNorm]
 ```
-- **Flask** serves the pages and forwards `/api` requests to the backend.
-- **Express + TypeScript** holds the app logic, validates requests, and talks to the database and AI services.
-- **PostgreSQL on Tiger Data** stores everything both sides share.
+
+- **Website:** Flask and Jinja templates with plain JavaScript modules. No build step. Pages that show care data are guarded on the server, and a strict Content-Security-Policy is set.
+- **API:** Express 5 and TypeScript, with zod validation. It owns sessions, the family circle, the document pipeline, the schedule, tasks, voice tools and games.
+- **Database:** PostgreSQL 17 with versioned migrations that run on start.
+- **AI and data:** Google Gemini (document reading, trivia, calendar points, memory suggestions), ElevenLabs (voice agent) and RxNorm (medication names).
+
+The document pipeline, sessions, demo sandboxes and spending caps are explained in **[docs/architecture.md](docs/architecture.md)**.
+
+**Stack:** Python · Flask · gunicorn · Node.js · Express · TypeScript · zod · PostgreSQL · Google Gemini · ElevenLabs · RxNorm · GitHub Actions · nginx
 
 ---
 
-## Data We Use and Collect
-- **Accounts:** name, email, role, and a bcrypt-hashed password.
-- **Parent profile:** background notes (family, interests, routine) and facts remembered from voice conversations.
-- **Calendar:** events, attended or missed status, and engagement points.
-- **Health documents:** uploaded files and the medications and appointments extracted from them.
-- **Games:** answers, move timings, and the post-game survey.
-- **Check-ins and streaks** for both the parent and the family.
+## Run it locally
 
-**Shared with third-party services:** document contents and game prompts go to Google Gemini, voice conversations go through ElevenLabs, and medication names are looked up in RxNorm.
+**You need** Node.js 20.6+ and Python 3.9+. You don't need a database: `npm run dev:local` downloads Postgres and runs it inside the project folder.
 
----
-
-## Known Limitations
-- **Sign-in is basic:** the browser keeps the logged-in user in local storage, and the API trusts the user id it receives. There are no session tokens yet, so this is not ready for real patient data.
-- **Some views use sample data:** the mood chart, the prescriptions view, and "Records at a glance".
-- **AI can be wrong:** that is why the parent confirms documents and the backend re-checks AI suggestions.
-- **Not a medical device:** Y.P.I.A does not diagnose anything.
-
----
-
-## Getting Started
-
-**You need:** Node.js 20+, Python 3.9+, and a PostgreSQL database (we used Tiger Data).
-
-1. **Clone the repo**
 ```sh
-   git clone https://github.com/ttttoyahh/Tigerhacks2026.git
-   cd Tigerhacks2026
-```
-2. **Create `backend/.env`**
-```sh
-   DATABASE_URL=postgres://user:password@host:port/dbname
-   GEMINI_API_KEY=your-gemini-key
-   ELEVENLABS_API_KEY=your-elevenlabs-key
-   ELEVENLABS_AGENT_ID=your-agent-id
-```
-3. **Set up the database:** the SQL files are in `backend/migrations/`, and `backend/schedule_seed.sql` adds a sample calendar.
-4. **Start everything**
-   - Mac/Linux: `chmod +x ./setup.sh && ./setup.sh`
-   - Windows: `./setup.bat`
+git clone https://github.com/amen2x/ypia.git && cd ypia
 
-   Or start the two servers by hand:
-```sh
-   # Terminal 1: backend (port 3000)
-   cd backend && npm install && npm run start
+# Terminal 1: API on :3000, with its own Postgres on :5433 (data in backend/.local-db/)
+cd backend && npm install && npm run dev:local
 
-   # Terminal 2: website (port 5000)
-   python3 -m venv .venv && source .venv/bin/activate
-   pip install flask && python app.py
+# Terminal 2: website on :5000
+python3 -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt && python app.py
 ```
-5. **Open** http://127.0.0.1:5000. On a Mac, use `127.0.0.1` rather than `localhost`, because AirPlay can also use port 5000.
+
+Open http://127.0.0.1:5000 and press **Susan's view**. (On a Mac use `127.0.0.1`, not `localhost`, because AirPlay also uses port 5000.) Alternatively, `./setup.sh` or `setup.bat` installs everything and starts both servers.
+
+Everything works without API keys except voice, document reading and Gemini-written trivia, which falls back to its built-in questions. To enable them, create `backend/.env`:
+
+```sh
+GEMINI_API_KEY=...
+ELEVENLABS_API_KEY=...
+ELEVENLABS_AGENT_ID=...
+# Only when not using dev:local:
+DATABASE_URL=postgres://user:password@host:5432/ypia
+```
+
+`.env` files are git-ignored; never commit keys. With your own database, `cd backend && npm run db:setup` applies the migrations (the server also does this when it starts), and `npm start` runs the API. Every setting is listed in [docs/architecture.md](docs/architecture.md#configuration).
 
 ---
 
-## The Team
+## Tests
+
+```sh
+cd backend && npm run typecheck && npm test   # 16 suites on a fresh, throwaway Postgres
+python -m unittest -v test_app                # website: page guards, proxy, headers
+```
+
+The suites cover sign-in and access control (unrelated, pending, declined, revoked and substituted-id cases), the document pipeline from upload to confirmation, medication reconciliation, calendar export, the voice request flow and demo isolation. [CI](.github/workflows/ci.yml) runs all of them on Postgres 17 on every push, with a dependency audit and a check that templates contain no inline scripts.
+
+---
+
+## Deployment
+
+The live site runs on one small Linux server. nginx serves HTTPS (Let's Encrypt), sends `/api/` to the Express API and everything else to Flask under gunicorn. Both run as systemd services next to PostgreSQL, and only nginx is reachable from outside. In production, set `PUBLIC_ORIGIN=https://your-domain` and `COOKIE_SECURE=true`, and `TZ` to the family's timezone. See [docs/architecture.md](docs/architecture.md#production-layout).
+
+---
+
+## Security and privacy
+
+- **Sessions:** random tokens in `HttpOnly`, `SameSite=Lax` cookies. Only a hash is stored. The user always comes from the session, never from the request.
+- **Consent:** family members see nothing until the parent approves them, and she can remove them at any time.
+- **Confirmation:** AI output is a draft until the parent confirms it. The family never receives unconfirmed extractions.
+- **Abuse limits:** rate limits on sign-in, sign-up, demos and uploads; same-origin checks on changes; daily spending caps on paid AI calls.
+- **Data sent to third parties:** document images go to Google Gemini, voice conversations go through ElevenLabs, and medication names are looked up in RxNorm. Uploaded files are not stored; only what was read from them is.
+
+---
+
+## Limitations
+- **A prototype, not a medical device.** It does not diagnose anything, and it is not ready for real patient data.
+- **AI can be wrong.** That is why the parent confirms every document and the backend re-checks AI suggestions.
+- **Accounts are basic:** there is no password reset or email verification yet.
+- **Appointment times use the server's timezone,** not a per-parent setting.
+- **Not built yet:** charts of game trends for the family, movement data from phone health apps, and alerts when trends drop.
+
+---
+
+## The team
 - Joey
 - Tiyah
 - Alain
@@ -211,6 +185,6 @@ flowchart LR
 
 ---
 
-## AI Acknowledgment
+## AI acknowledgment
 - **Inside the product:** Google Gemini reads documents, writes trivia questions, reviews calendar points, and suggests facts to remember. ElevenLabs powers the voice assistant.
-- **While building:** our team used AI coding assistants, including Claude, chatgpt, Gemini to help write, debug, and test code and to edit this README. We reviewed and tested what we submitted, and we take responsibility for it.
+- **While building:** our team used AI coding assistants, including Claude, ChatGPT and Gemini, to help write, debug and test code and to edit this README. We reviewed and tested what we submitted, and we take responsibility for it.
