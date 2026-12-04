@@ -77,6 +77,10 @@
 .nav-count { margin-left: auto; font-family: var(--font-display); font-weight: 700; font-size: 0.85rem; color: #f0b99a; }
 .cg-rail :focus-visible { outline-color: #fff; }
 
+/* Page titles receive focus after navigation so screen readers announce them; they are not controls,
+   so no focus ring is drawn on them. */
+:is(h1, h2)[tabindex="-1"]:focus { outline: none; }
+
 /* ---------- Main ---------- */
 
 .cg-main { padding: 1.75rem var(--gutter) 4.5rem; min-width: 0; max-width: 1320px; width: 100%; }

@@ -86,6 +86,9 @@ button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+/* Page titles receive focus after navigation so screen readers announce them; they are not controls,
+   so no focus ring is drawn on them. */
+:is(h1, h2)[tabindex="-1"]:focus { outline: none; }
 [hidden] { display: none !important; }
 
 .sr-only {
@@ -485,7 +488,7 @@ dialog.wide { width: min(660px, calc(100vw - 2rem)); }
 .review-error { color: var(--error); font-weight: 700; }
 .review-notes { border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0.75rem 1rem; background: var(--surface, transparent); }
 .review-note { margin: 0.35rem 0; }
-.history-item .history-status { display: inline-block; margin-top: 0.2rem; font-weight: 700; }
+.history-item .history-status { display: block; margin-top: 0.2rem; font-weight: 700; }
 .history-item .history-status.needs-review { color: var(--clay, var(--error)); }
 .history-item .review-link-button { margin-top: 0.4rem; }
 

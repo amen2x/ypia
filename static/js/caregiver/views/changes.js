@@ -7,6 +7,9 @@ import { dayDiff, fmtDate, fmtTime, fmtWeekdayDate, formatDocType, localISO } fr
 
 const isLoading = (slice) => slice.status === "idle" || slice.status === "loading";
 
+// "Recheck blood pressure" + "Call if dizzy." -> "Recheck blood pressure. Call if dizzy."
+const sentences = (items) => items.map((text) => text.trim()).filter(Boolean).map((text) => (/[.!?]$/.test(text) ? text : `${text}.`)).join(" ");
+
 // Each point: { title, detail }. Built only from data that is already on screen elsewhere.
 export function buildTalkingPoints() {
   const first = parentFirstName();
@@ -14,7 +17,7 @@ export function buildTalkingPoints() {
 
   const requests = (state.slices.tasks.data || []).filter((t) => t.status === "open" && isParentRequest(t));
   if (requests.length) {
-    points.push({ title: `Open requests from ${first}`, detail: requests.map((r) => r.text).join("; ") });
+    points.push({ title: `Open requests from ${first}`, detail: sentences(requests.map((r) => r.text)) });
   }
 
   const upcoming = buildAgenda(state.slices.upcoming.data, state.slices.appointments.data)
@@ -29,7 +32,7 @@ export function buildTalkingPoints() {
 
   const changes = state.slices.changes.data;
   if (changes?.status === "ok" && changes.changes.length) {
-    points.push({ title: "Recent confirmed changes", detail: changes.changes.map((c) => c.summary).join("; ") });
+    points.push({ title: "Recent confirmed changes", detail: sentences(changes.changes.map((c) => c.summary)) });
   }
 
   const active = (state.slices.medications.data || []).filter((m) => m.status === "active");

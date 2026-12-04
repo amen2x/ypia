@@ -108,9 +108,9 @@ export async function seedFamily(client: PoolClient, sandboxId: string): Promise
                           CASE WHEN $9 = 'confirmed' THEN now() - make_interval(days => $11) END,
                           now() - make_interval(days => $11))
                   RETURNING id`;
-  const { rows: [docSpring] } = await client.query(docSql, [parentId, susan.id, "Visit summary - Dr. Evans (spring).pdf",
+  const { rows: [docSpring] } = await client.query(docSql, [parentId, susan.id, "Dr. Evans - earlier visit.pdf",
     "after_visit_summary", "demo-visit-spring", 182344, JSON.stringify(spring), JSON.stringify(spring), "confirmed", susan.id, 160]);
-  const { rows: [docRecent] } = await client.query(docSql, [parentId, susan.id, "Visit summary - Dr. Evans.pdf",
+  const { rows: [docRecent] } = await client.query(docSql, [parentId, susan.id, "Dr. Evans - latest visit.pdf",
     "after_visit_summary", "demo-visit-recent", 201877, JSON.stringify(recent), JSON.stringify(recent), "confirmed", susan.id, 12]);
 
   const { rows: [heart] } = await client.query(`SELECT to_char($1::date + 24, 'YYYY-MM-DD') AS day`, [d.today]);
@@ -122,7 +122,7 @@ export async function seedFamily(client: PoolClient, sandboxId: string): Promise
     followUps: [],
     instructions: ["Bring your home blood pressure log and a list of your medicines.", "Wear a short-sleeved shirt."],
   };
-  await client.query(docSql, [parentId, susan.id, "Letter - Springfield Heart Institute.pdf", "appointment_letter",
+  await client.query(docSql, [parentId, susan.id, "Springfield Heart Institute.pdf", "appointment_letter",
     "demo-heart-letter", 96512, JSON.stringify(heartLetter), null, "needs_confirmation", null, 1]);
 
   // ---- the confirmed care record that those documents produced
