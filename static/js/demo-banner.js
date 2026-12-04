@@ -34,7 +34,7 @@
     el("span", "demo-long", "You’re seeing "),
     el("strong", "", current.name + "’s view"),
     el("span", "demo-long", " (" + current.role + "). Everything here is made up and private to you."),
-    el("span", "demo-short", " · sample data")
+    el("span", "demo-short", " · sample data.")
   );
   var reset = el("span", "demo-bar-reset");
   text.append(" ", reset);
