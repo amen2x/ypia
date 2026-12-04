@@ -33,11 +33,17 @@ const url = `postgres://${USER}:${PASSWORD}@127.0.0.1:${PORT}/${DATABASE}`;
 await setupDatabase(url);
 console.log(`Local database on port ${PORT}. Open http://127.0.0.1:5000 and press "Susan's view" to try the demo.`);
 
-const envFiles = ["--env-file-if-exists=../.env", "--env-file-if-exists=.env"];
-const server = spawn(process.execPath, ["--watch", ...envFiles, "--import", "tsx", "src/server.ts"], {
+const server = spawn(process.execPath, ["--watch", "--env-file-if-exists=.env", "--import", "tsx", "src/server.ts"], {
   cwd: backendDir,
   stdio: "inherit",
-  env: { ...process.env, YPIA_DATABASE_URL: url },
+  env: {
+    // On one computer every request comes from the same address, so the per-visitor demo limits
+    // (meant for the public site) are relaxed unless set explicitly.
+    DEMO_PER_CLIENT_PER_HOUR: "1000",
+    DEMO_RATE_PER_HOUR: "1000",
+    ...process.env,
+    YPIA_DATABASE_URL: url,
+  },
 });
 
 let stopping = false;

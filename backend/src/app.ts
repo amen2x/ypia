@@ -341,7 +341,7 @@ const signupLimiter = rateLimit({ name: "sign-up", windowMs: 60 * 60 * 1000, max
 const demoLimiter = rateLimit({
   name: "demo",
   windowMs: 60 * 60 * 1000,
-  max: 40,
+  max: Number(process.env.DEMO_RATE_PER_HOUR ?? 40),
   key: (request) => `ip:${clientIp(request)}`,
   message: "Too many demos were opened from this connection. Please try again in a little while.",
 });
