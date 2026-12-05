@@ -164,11 +164,12 @@ export async function saveSurvey(
   parentId: string,
   input: { gameResultId: string; enjoyed: boolean; moreAbout: string | null },
 ): Promise<{ id: string }> {
-  const game = await getPool().query<{ game: string }>(
-    "SELECT game FROM game_results WHERE id = $1 AND parent_id = $2",
+  const game = await getPool().query<{ game: string; details: { answers?: { topic?: string }[] } | null }>(
+    "SELECT game, details FROM game_results WHERE id = $1 AND parent_id = $2",
     [input.gameResultId, parentId],
   );
   if (game.rows.length === 0) throw new GameError(404, "That game was not found");
+  if (input.moreAbout && !game.rows[0].details?.answers?.some(a => a.topic === input.moreAbout)) throw new GameError(400, "Choose a topic from this game.");
   if (game.rows[0].game !== "trivia") throw new GameError(400, "Surveys are only for trivia");
 
   try {

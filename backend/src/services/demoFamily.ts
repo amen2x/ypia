@@ -144,16 +144,19 @@ export async function seedFamily(client: PoolClient, sandboxId: string): Promise
     "Springfield Hearing Center", "Dr. Maria Lopez, AuD", "2501 Chatham Rd, Springfield, IL 62704", mike.id, null]);
 
   // ---- the family calendar
-  for (const ev of schedule) {
-    // A realistic record: outings more than two days ago are recorded (one phone call was
-    // missed), the last two days are not recorded yet, and the future is just planned.
-    const recorded = ev.day < d.offset - 2;
-    const attendance = !recorded ? "not_recorded" : /Catch-up with Sister Carol/.test(ev.title) ? "missed" : "attended";
-    await client.query(
-      `INSERT INTO schedule (parent_id, title, description, category, start_time, end_time, location, address, with_whom, status, attendance_status)
-       VALUES ($4, $5, $6, $7, ${at}, (($1::date + $2::int) + $8::time) AT TIME ZONE '${TZ}', $9, $10, $11, 'scheduled', $12)`,
-      [d.anchor, ev.day, ev.start, parentId, ev.title, ev.description, ev.category, ev.end, ev.location, ev.address, ev.withWhom, attendance]);
-  }
+  // Insert the month's events in one round trip, including their local wall-clock times.
+  await client.query(
+    `INSERT INTO schedule (parent_id, title, description, category, start_time, end_time, location, address, with_whom, status, attendance_status)
+     SELECT $1, e.title, e.description, e.category,
+            (($2::date + e.day) + e.start::time) AT TIME ZONE $4,
+            (($2::date + e.day) + e."end"::time) AT TIME ZONE $4,
+            e.location, e.address, e."withWhom", 'scheduled',
+            CASE WHEN e.day >= $3::int - 2 THEN 'not_recorded'
+                 WHEN e.title LIKE '%Catch-up with Sister Carol%' THEN 'missed' ELSE 'attended' END
+       FROM jsonb_to_recordset($5::jsonb) AS e(day int, start text, "end" text, title text,
+         description text, category text, location text, address text, "withWhom" text)`,
+    [parentId, d.anchor, d.offset, TZ, JSON.stringify(schedule)]
+  );
 
   // ---- things Susan asked her family for (from the voice assistant and by hand)
   const actSql = `INSERT INTO caregiver_actions (parent_id, created_by_user_id, action_text, status, source, appointment_id,

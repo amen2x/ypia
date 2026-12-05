@@ -4,8 +4,8 @@ import { reviewConversationMemory } from "./memoryReview.js";
 export async function registerVoiceConversation(parentId: string, conversationId: string): Promise<void> {
   const pool = getPool();
   await pool.query(
-    `INSERT INTO voice_conversations (parent_id, elevenlabs_conversation_id)
-     VALUES ($1, $2)
+    `INSERT INTO voice_conversations (parent_id, elevenlabs_conversation_id, provider_bound)
+     VALUES ($1, $2, true)
      ON CONFLICT (elevenlabs_conversation_id) DO NOTHING`,
     [parentId, conversationId]
   );
@@ -17,7 +17,7 @@ export async function isConversationRegisteredToParent(
 ): Promise<boolean> {
   const pool = getPool();
   const result = await pool.query(
-    "SELECT 1 FROM voice_conversations WHERE elevenlabs_conversation_id = $1 AND parent_id = $2",
+    "SELECT 1 FROM voice_conversations WHERE elevenlabs_conversation_id = $1 AND parent_id = $2 AND provider_bound",
     [conversationId, parentId]
   );
   return (result.rowCount ?? 0) > 0;
@@ -43,7 +43,7 @@ async function fetchConversationDetails(conversationId: string): Promise<ElevenL
 
   const response = await fetch(
     `https://api.elevenlabs.io/v1/convai/conversations/${encodeURIComponent(conversationId)}`,
-    { headers: { "xi-api-key": apiKey } }
+    { headers: { "xi-api-key": apiKey }, signal: AbortSignal.timeout(8000) }
   );
 
   if (!response.ok) {

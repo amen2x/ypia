@@ -5,7 +5,7 @@ import { maintenance } from "./maintenance.js";
 
 const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "127.0.0.1";
-const MAINTENANCE_EVERY_MS = 5 * 60 * 1000;
+const MAINTENANCE_EVERY_MS = 60 * 60 * 1000;
 
 // Bring the database schema up to date before taking traffic. A failure here stops the server, so a
 // bad deploy fails loudly instead of serving errors.
@@ -34,7 +34,7 @@ void runCleanup();
 const timer = setInterval(() => void runCleanup(), MAINTENANCE_EVERY_MS);
 timer.unref();
 
-// Finish in-flight requests, then close the database pool (systemd sends SIGTERM on stop and restart).
+// Finish in-flight requests, then close the database pool when the host sends SIGTERM.
 let stopping = false;
 function shutdown(signal: string): void {
   if (stopping) return;

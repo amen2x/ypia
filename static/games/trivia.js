@@ -123,6 +123,7 @@ function showQuestion() {
 
     game.answers.push({
       n: question.n,
+      receipt: question.receipt,
       kind: question.kind,
       topic: question.topic,
       question: question.question,

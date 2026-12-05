@@ -6,6 +6,7 @@ import { createYpiaOrb } from "./ypia-orb.js";
 import { loadProfile, saveProfile, cleanNickname, displayNameFor, imageFileToAvatar } from "./profile.js";
 import { initDocuments, loadDocumentHistory, fetchDocumentList } from "./documents.js";
 import { renderNextUp, renderMedPeek, renderMedications, renderSchedule } from "./views.js";
+import { initVoice } from "./voice.js";
 import { initFamily } from "./family.js";
 
 const user = getUser();
@@ -74,6 +75,7 @@ function start() {
     family.load();
     profileDialog.showModal();
   });
+  $("avatarButton").disabled = false;
   $("profileCloseButton").addEventListener("click", () => profileDialog.close());
 
   $("changePhotoButton").addEventListener("click", () => photoInput.click());
@@ -239,7 +241,7 @@ function start() {
   let orbState = "idle";
   const press = () => {
     interacted = true;
-    voice?.press();
+    voice.press();
   };
 
   // The pill is the one real, keyboard-accessible control. Its accessible name starts
@@ -276,17 +278,7 @@ function start() {
     announcer.observe(node, { childList: true, characterData: true, subtree: true });
   }
   syncPill();
-  let voice = null;
-  import("./voice.js")
-    .then(({ initVoice }) => {
-      voice = initVoice({ orb, statusEl: $("voiceStatus"), hintEl: $("voiceHint"), cardEl: $("companion"), user });
-    })
-    .catch(() => {
-      orb.setState("error", { label: "Voice is unavailable right now" });
-      $("voiceStatus").textContent = "Voice isn't available right now";
-      $("voiceHint").textContent = "Check your internet connection and refresh the page.";
-      $("companion").classList.add("is-error");
-    });
+  const voice = initVoice({ orb, statusEl: $("voiceStatus"), hintEl: $("voiceHint"), cardEl: $("companion"), user });
 
   // ---------- Schedule tabs ----------
 

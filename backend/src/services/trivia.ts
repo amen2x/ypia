@@ -53,7 +53,6 @@ const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash
 // Gemini works in the background (nobody is waiting), so it gets plenty of time.
 const GEMINI_TIME_LIMIT_MS = 30000;
 // How long trivia waits for Gemini questions that are almost ready.
-const WAIT_FOR_READY_MS = 4000;
 // How many interest questions to prepare ahead for each parent.
 const PREPARE_COUNT = 10;
 
@@ -359,7 +358,7 @@ async function askGemini(parent: TriviaParent, inputs: TriviaInputs, count: numb
         break;
       } catch (error: unknown) {
         const message = (error instanceof Error ? error.message : "unknown error").replaceAll(apiKey, "[redacted]");
-        console.warn(`Trivia: ${model} failed (${message})`);
+        console.warn(`Trivia: ${model} did not produce questions`);
         const status = (error as { status?: unknown }).status;
         if (!(lowThinking && status === 400)) break; // only retry when the setting was refused
       }
@@ -505,37 +504,33 @@ function recallQuestion(n: number, earlier: TriviaQuestion): TriviaQuestion {
 // until Gemini's next answer arrives.
 // ---------------------------------------------------------------------
 
-const readyQuestions = new Map<string, Draft[]>();   // parent id -> Gemini questions ready to use
-const preparing = new Map<string, Promise<void>>();  // parent id -> Gemini request in progress
-
-export function prepareTrivia(parent: TriviaParent): "ready" | "preparing" {
-  if ((readyQuestions.get(parent.id)?.length ?? 0) >= TOTAL_QUESTIONS - MEMORY_SLOTS.size + 1) return "ready";
-  if (!preparing.has(parent.id)) {
-    const job = (async () => {
-      try {
-        const inputs = await loadInputs(parent.id);
-        const drafts = await askGemini(parent, inputs, PREPARE_COUNT);
-        if (drafts.length > 0) readyQuestions.set(parent.id, drafts);
-      } catch (error: unknown) {
-        console.warn("Trivia: preparing questions failed:", error instanceof Error ? error.message : error);
-      } finally {
-        preparing.delete(parent.id);
-      }
-    })();
-    preparing.set(parent.id, job);
+export async function prepareTrivia(parent: TriviaParent): Promise<"ready" | "preparing" | "backup"> {
+  if (!process.env.GEMINI_API_KEY) return "backup";
+  const result = await getPool().query<{ lease: string }>(
+    `INSERT INTO trivia_preparations AS t (parent_id, expires_at) VALUES ($1, now() + interval '2 minutes')
+     ON CONFLICT (parent_id) DO UPDATE SET lease = gen_random_uuid(), questions = NULL, expires_at = excluded.expires_at
+     WHERE t.expires_at <= now() RETURNING lease`, [parent.id]);
+  if (!result.rowCount) {
+    const state = await getPool().query("SELECT 1 FROM trivia_preparations WHERE parent_id = $1 AND questions IS NOT NULL", [parent.id]);
+    return state.rowCount ? "ready" : "preparing";
   }
+  const lease = result.rows[0].lease;
+  void (async () => {
+    const inputs = await loadInputs(parent.id);
+    const drafts = await askGemini(parent, inputs, PREPARE_COUNT);
+    await getPool().query(
+      `UPDATE trivia_preparations SET questions = $3::jsonb, expires_at = now() + interval '1 hour'
+       WHERE parent_id = $1 AND lease = $2`, [parent.id, lease, JSON.stringify(drafts)]);
+  })().catch(() => console.warn("Trivia preparation was interrupted; built-in questions are available."));
   return "preparing";
 }
 
-// Takes the prepared Gemini questions (skipping any she saw recently).
-// If Gemini is almost done, waits a few seconds for it.
 async function takeReadyQuestions(parentId: string, avoid: Set<string>): Promise<Draft[]> {
-  const inProgress = preparing.get(parentId);
-  if (!readyQuestions.has(parentId) && inProgress) {
-    await Promise.race([inProgress, new Promise((resolve) => setTimeout(resolve, WAIT_FOR_READY_MS))]);
-  }
-  const drafts = readyQuestions.get(parentId) ?? [];
-  readyQuestions.delete(parentId);
+  if (!process.env.GEMINI_API_KEY) return [];
+  const { rows } = await getPool().query<{ questions: Draft[] }>(
+    `DELETE FROM trivia_preparations WHERE parent_id = $1 AND expires_at > now() AND questions IS NOT NULL RETURNING questions`,
+    [parentId]);
+  const drafts = rows[0]?.questions ?? [];
   const seen = new Set(avoid);
   return drafts.filter((draft) => {
     const key = normalize(draft.question);
@@ -591,7 +586,7 @@ export async function buildTrivia(parent: TriviaParent): Promise<Trivia> {
     questions.push({ n, kind: "interest", ...next });
   }
 
-  prepareTrivia(parent); // start getting the next game's questions ready
+  await prepareTrivia(parent); // start getting the next game's questions ready
 
   const source = fromGemini.length === 0 ? "backup" : fromGemini.length === interestNeeded ? "gemini" : "mixed";
   return { questions, source };

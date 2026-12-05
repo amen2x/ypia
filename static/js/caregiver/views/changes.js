@@ -21,7 +21,7 @@ export function buildTalkingPoints() {
   }
 
   const upcoming = buildAgenda(state.slices.upcoming.data, state.slices.appointments.data)
-    .filter((item) => dayDiff(localISO(item.start)) <= 14 && (item.kind === "appointment" || /medical/i.test(item.category || "")))
+    .filter((item) => dayDiff(localISO(item.start)) <= 14 && item.kind === "appointment")
     .slice(0, 3);
   if (upcoming.length) {
     points.push({

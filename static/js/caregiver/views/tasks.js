@@ -24,6 +24,12 @@ export function createTasks(root) {
   textLabel.htmlFor = "taskText";
   const textInput = el("input", "input");
   Object.assign(textInput, { id: "taskText", type: "text", maxLength: 500, autocomplete: "off", placeholder: "e.g. Book a ride for Thursday's appointment" });
+  if (window.ypiaSession?.demo) {
+    textInput.defaultValue = "Book Susan’s ride to the clinic";
+    textInput.value = textInput.defaultValue;
+    textInput.readOnly = true;
+    textLabel.textContent = "Sample task";
+  }
   textField.append(textLabel, textInput);
   const dateField = el("div", "field");
   const dateLabel = el("label", "", "Date (optional)");
@@ -83,7 +89,7 @@ export function createTasks(root) {
     formStatus.textContent = "Saving…";
     try {
       await createTask({ text, date: dateInput.value, time: timeInput.value });
-      textInput.value = "";
+      textInput.value = textInput.defaultValue;
       dateInput.value = "";
       timeInput.value = "";
       formStatus.className = "status-line is-ok";

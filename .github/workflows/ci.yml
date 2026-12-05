@@ -16,7 +16,7 @@ jobs:
   backend:
     name: Backend (typecheck + 16 suites on Postgres 17)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17
@@ -45,6 +45,34 @@ jobs:
           TEST_DATABASE_URL: postgres://ypia:ypia-ci@127.0.0.1:5432/ypia_test
       - name: Dependency audit (production dependencies)
         run: npm audit --omit=dev --audit-level=high
+
+      - name: Build production image
+        working-directory: .
+        run: docker build -t ypia:test .
+      - name: Start a production container on the runner
+        run: |
+          docker exec ${{ job.services.postgres.id }} createdb -U ypia ypia_browser_test
+          docker run -d --name ypia-browser --network host \
+            -e PORT=5087 -e PUBLIC_ORIGIN=http://127.0.0.1:5087 -e TZ=America/Chicago \
+            -e DATABASE_URL=postgres://ypia:ypia-ci@127.0.0.1:5432/ypia_browser_test ypia:test
+          curl --silent --show-error --fail --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:5087/api/ready
+      - name: Verify session survives a container restart
+        shell: bash
+        run: |
+          jar="$RUNNER_TEMP/ypia-test-cookies"
+          base=http://127.0.0.1:5087
+          user=$(curl -fsS -c "$jar" -H 'Content-Type: application/json' -d '{}' "$base/api/demo/start" | jq -er .user.id)
+          docker restart ypia-browser
+          curl -fsS --retry 30 --retry-all-errors --retry-delay 2 "$base/api/ready"
+          test "$(curl -fsS -b "$jar" "$base/api/session" | jq -er .user.id)" = "$user"
+      - run: npx playwright install --with-deps chromium
+      - name: Browser journeys and accessibility
+        run: npx playwright test
+        env:
+          BROWSER_TEST_URL: http://127.0.0.1:5087
+      - name: Container diagnostics on failure
+        if: failure()
+        run: docker logs --tail 40 ypia-browser || true
 
   web:
     name: Website (Flask tests)

@@ -204,3 +204,24 @@ test("only the parent can start the voice assistant", async () => {
     delete process.env.ELEVENLABS_AGENT_ID;
   }
 });
+
+test("the provider allocates a voice conversation to its signed-in parent", async t => {
+  const a = await signUpParent();
+  const b = await signUpParent();
+  const id = "conv_test_" + Date.now();
+  const originalFetch = globalThis.fetch;
+  process.env.ELEVENLABS_API_KEY = "synthetic-test-only";
+  process.env.ELEVENLABS_AGENT_ID = "agent_fixture";
+  t.after(() => { delete process.env.ELEVENLABS_API_KEY; delete process.env.ELEVENLABS_AGENT_ID; });
+  t.mock.method(globalThis, "fetch", (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).startsWith(server.base)) return originalFetch(input, init);
+    const url = new URL(String(input));
+    assert.equal(url.hostname, "api.elevenlabs.io");
+    assert.equal(url.searchParams.get("include_conversation_id"), "true");
+    return Promise.resolve(Response.json({ signed_url: "wss://api.elevenlabs.io/test?conversation_id=" + id }));
+  });
+  assert.equal((await a.visitor.get("/api/elevenlabs/signed-url")).status, 200);
+  const registration = "/api/parent/voice-conversations/register";
+  assert.equal((await a.visitor.post(registration, { userId: a.user.id, conversationId: id })).status, 201);
+  assert.equal((await b.visitor.post(registration, { userId: b.user.id, conversationId: id })).status, 404);
+});

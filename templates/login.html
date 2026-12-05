@@ -2,9 +2,9 @@
 {% block title %}Sign in{% endblock %}
 {% block card %}
 <section class="auth-demo auth-demo--first" aria-labelledby="demoTitle">
-  <p class="auth-kicker">Try it now, no sign-up</p>
+  <p class="auth-kicker">Portfolio demo · No sign-up</p>
   <h1 id="demoTitle">See Y.P.I.A. with the Carter family</h1>
-  <p class="auth-sub">Susan is 74. Her son Mike helps with her care. You get your own private copy of their (made-up) week.</p>
+  <p class="auth-sub">Help Susan review a clinic letter, then see what changes for her son Mike. Explore with fictional records. For demonstration only.</p>
   <div class="auth-demo-row">
     <button type="button" class="demo-btn" data-demo="susan">
       <span class="demo-avatar" aria-hidden="true">SC</span><strong>Susan&rsquo;s view</strong><span>The parent</span>
@@ -17,7 +17,7 @@
   <p id="demoError" class="auth-alert" role="alert" hidden></p>
 </section>
 
-<div class="auth-divider" role="presentation"><span>or sign in to your account</span></div>
+{% if not config.PORTFOLIO_ONLY %}<div class="auth-divider" role="presentation"><span>or sign in to your account</span></div>
 
 <form id="loginForm" class="auth-form" novalidate>
   <p id="authNotice" class="auth-note" role="status" hidden></p>
@@ -36,5 +36,5 @@
   <button class="btn btn-primary auth-submit" type="submit">Sign in</button>
 </form>
 
-<p class="auth-switch">New to Y.P.I.A.? <a href="/signup">Create an account</a></p>
+<p class="auth-switch">New to Y.P.I.A.? <a href="/signup">Create an account</a></p>{% endif %}
 {% endblock %}

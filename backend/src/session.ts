@@ -17,7 +17,7 @@ export const SESSION_DAYS = 14;
 const TOUCH_AFTER_MS = 5 * 60 * 1000; // refresh last_seen_at at most every five minutes
 
 // Paths that work without signing in. /api/calendar/* only formats dates the caller supplies.
-const PUBLIC_PATHS = new Set(["/api/health", "/api/login", "/api/signup", "/api/logout", "/api/session", "/api/demo/start"]);
+const PUBLIC_PATHS = new Set(["/api/health", "/api/ready", "/api/login", "/api/signup", "/api/logout", "/api/session", "/api/demo/start"]);
 const PUBLIC_PREFIXES = ["/api/calendar/"];
 
 export interface ActiveSession {
@@ -85,7 +85,7 @@ export async function readSession(request: Request): Promise<ActiveSession | nul
     [tokenHash],
   );
   const row = rows[0];
-  if (!row) return null;
+  if (!row || (process.env.PORTFOLIO_ONLY === "true" && !row.demo_sandbox_id)) return null;
   if (Date.now() - new Date(row.last_seen_at).getTime() > TOUCH_AFTER_MS) {
     void getPool().query("UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1", [tokenHash]).catch(() => undefined);
   }
@@ -114,7 +114,7 @@ export function bindSessionUser(request: Request, response: Response, next: Next
 }
 
 export async function requireSession(request: Request, response: Response, next: NextFunction): Promise<void> {
-  const path = request.path;
+  const path = request.path.toLowerCase();
   if (!path.startsWith("/api/") || PUBLIC_PATHS.has(path) || PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix))) {
     next();
     return;

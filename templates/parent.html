@@ -34,7 +34,7 @@
         </ul>
       </nav>
 
-      <button id="avatarButton" class="avatar-button" type="button" aria-haspopup="dialog" aria-label="Open my profile">
+      <button id="avatarButton" disabled class="avatar-button" type="button" aria-haspopup="dialog" aria-label="Open my profile">
         <span class="avatar" data-avatar></span>
         <span class="avatar-button-name" id="avatarName">Profile</span>
         <svg class="icon avatar-chevron" aria-hidden="true"><use href="/static/icons/sprite.svg#i-chevron-down"/></svg>
@@ -58,7 +58,7 @@
               <div id="orbSlot"></div>
               <div class="companion-text">
                 <h2 class="companion-name" id="voiceTitle">Talk to Y.P.I.A.</h2>
-                <button type="button" class="voice-pill" id="voicePill">
+                <button type="button" class="voice-pill" id="voicePill" disabled>
                   <span id="voiceStatus" class="voice-status">Tap to start talking</span>
                   <svg class="icon voice-pill-icon" aria-hidden="true"><use href="/static/icons/sprite.svg#i-audio-lines"/></svg>
                 </button>
@@ -99,7 +99,7 @@
             <div class="quick-row">
               <button class="quick-tile quick-tile--sage" type="button" data-action="upload">
                 <span class="tile-icon"><svg class="icon " aria-hidden="true"><use href="/static/icons/sprite.svg#i-file-text"/></svg></span>
-                <span class="tile-text"><strong>Add a document</strong><span>Upload test results, notes, or more</span></span>
+                <span class="tile-text"><strong>Add a document</strong><span>{{ "Review Susan’s sample clinic letter" if demo else "Upload test results, notes, or more" }}</span></span>
                 <svg class="icon tile-chevron" aria-hidden="true"><use href="/static/icons/sprite.svg#i-chevron-right"/></svg>
               </button>
               <a class="quick-tile quick-tile--clay" href="#games">
@@ -146,12 +146,12 @@
       <div class="doc-grid">
         <section class="card upload-card" aria-labelledby="uploadTitle">
           <h2 class="card-title" id="uploadTitle">Add a document</h2>
-          <p>Take a clear photo or choose a file from this device.</p>
-          <div class="doc-types" aria-label="Accepted files">
+          <p>{{ "Check a sample letter and add the follow-up to Susan’s schedule." if demo else "Take a clear photo or choose a file from this device." }}</p>
+          {% if not demo %}<div class="doc-types" aria-label="Accepted files">
             <span class="chip">Photo (JPG, PNG)</span><span class="chip">PDF</span>
           </div>
-          <button class="btn btn-primary" type="button" data-action="upload">
-            <svg class="icon" aria-hidden="true"><use href="/static/icons/sprite.svg#i-upload"/></svg>Choose a document
+          {% endif %}<button class="btn btn-primary" type="button" data-action="upload">
+            <svg class="icon" aria-hidden="true"><use href="/static/icons/sprite.svg#i-upload"/></svg>{{ "Open sample letter" if demo else "Choose a document" }}
           </button>
           <div id="uploadToast" class="toast" role="status" aria-live="polite" hidden></div>
         </section>
@@ -203,7 +203,7 @@
 
       <div class="profile-top">
         <span class="avatar avatar-lg" data-avatar></span>
-        <div class="profile-photo-actions">
+        <div class="profile-photo-actions"{% if demo %} hidden{% endif %}>
           <button id="changePhotoButton" class="btn btn-secondary btn-sm" type="button">
             <svg class="icon" aria-hidden="true"><use href="/static/icons/sprite.svg#i-camera"/></svg>Change photo
           </button>
@@ -212,7 +212,7 @@
         <input id="photoInput" type="file" accept="image/*" hidden>
       </div>
 
-      <form id="nicknameForm" class="field">
+      <form {% if demo %}hidden{% endif %} id="nicknameForm" class="field">
         <label class="field-label" for="nicknameInput">What should we call you?</label>
         <input id="nicknameInput" class="input" type="text" maxlength="30" autocomplete="nickname" placeholder="Your nickname">
         <p class="field-help">Leave it empty to use <span id="nicknamePlaceholder">your first name</span>. This is saved on this device.</p>

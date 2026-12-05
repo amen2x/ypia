@@ -1,9 +1,8 @@
-"""Y.P.I.A. website: serves the pages and (in development) forwards /api/* to the Express backend.
+"""Y.P.I.A. website: serves the pages and forwards /api/* to the Express backend.
 
 Every page that shows someone's care is guarded on the server: before rendering, Flask asks the
 backend who the session cookie belongs to, and redirects instead of sending the page when nobody (or
-the wrong kind of account) is signed in. In production nginx sends /api/* straight to the backend;
-the proxy below is for local development.
+the wrong kind of account) is signed in. The proxy keeps browser traffic on the same origin in both development and production.
 """
 
 import json
@@ -12,6 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from flask import Flask, Response, redirect, render_template, request
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://127.0.0.1:3000").rstrip("/")
 SESSION_COOKIE = "ypia_session"
@@ -44,6 +44,11 @@ class PreserveRedirects(HTTPRedirectHandler):
 
 backend_opener = build_opener(PreserveRedirects())
 app = Flask(__name__)
+trusted_hops = int(os.environ.get("TRUSTED_PROXY_HOPS", "0"))
+if trusted_hops:
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=trusted_hops)
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
+app.config["PORTFOLIO_ONLY"] = os.environ.get("PORTFOLIO_ONLY") == "true"
 
 
 @app.after_request
@@ -67,7 +72,7 @@ def current_session():
         with backend_opener.open(req, timeout=5) as resp:
             return json.loads(resp.read() or b"null")
     except (HTTPError, URLError, OSError, ValueError):
-        return None  # backend unreachable: let the page load and show its own error
+        return None
 
 
 def home_for(user):
@@ -76,19 +81,22 @@ def home_for(user):
 
 def signed_in_page(template, role):
     session = current_session()
-    if session is not None:
-        user = session.get("user")
-        if not user:
-            return redirect("/login")
-        if (user.get("role") == "parent") != (role == "parent"):
-            return redirect(home_for(user))
-    return render_template(template, session_json=json.dumps(session or {"user": None, "demo": None}))
+    if session is None:
+        return render_template("unavailable.html"), 503, {"Retry-After": "5"}
+    user = session.get("user")
+    if not user:
+        return redirect("/login")
+    if (user.get("role") == "parent") != (role == "parent"):
+        return redirect(home_for(user))
+    return render_template(template, demo=(session or {}).get("demo"), session_json=json.dumps(session or {"user": None, "demo": None}))
 
 
 def signed_out_page(template):
     session = current_session()
     if session and session.get("user"):
         return redirect(home_for(session["user"]))
+    if app.config["PORTFOLIO_ONLY"] and request.path.startswith("/signup"):
+        return redirect("/login")
     return render_template(template)
 
 

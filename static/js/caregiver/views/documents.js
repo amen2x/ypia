@@ -115,7 +115,8 @@ export function createDocuments(root) {
 
   const listSection = el("section", "section");
   listSection.append(tabs, listWrap);
-  root.append(head, listSection, previewSection);
+  root.append(head, listSection);
+  if (!window.ypiaSession?.demo) root.append(previewSection);
 
   readButton.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", async () => {

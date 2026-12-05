@@ -126,7 +126,7 @@ const voiceSource = moduleSource.replace(/^\s*import .*;\s*$/gm, "").replace(/^e
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const IDLE_STATUS = "Tap to start talking";
 
-function voiceHarness({ registration, syncResponse, endSession, signedUrlFails = false } = {}) {
+function voiceHarness({ confirm = () => true, registration, syncResponse, endSession, signedUrlFails = false } = {}) {
   const ui = { state: "idle", busy: false };
   const orb = { setState: (state) => { ui.state = state; }, setLevel() {}, setBusy: (busy) => { ui.busy = busy; } };
   const statusEl = { textContent: "" };
@@ -153,7 +153,7 @@ function voiceHarness({ registration, syncResponse, endSession, signedUrlFails =
     orb, statusEl, hintEl, cardEl,
     user: { id: "synthetic-parent", fullName: "Synthetic Parent", role: "parent" },
     console,
-    window: { location: { hostname: "ypia.example" } },
+    window: { confirm, location: { hostname: "ypia.example" } },
     navigator: { mediaDevices: { getUserMedia: async () => {
       lifecycleEvents.push("microphone");
       return { getTracks: () => [
@@ -183,7 +183,7 @@ function voiceHarness({ registration, syncResponse, endSession, signedUrlFails =
       },
     },
   });
-  vm.runInContext(`${voiceSource}\nglobalThis.voiceTest = initVoice({ orb, statusEl, hintEl, cardEl, user });`, context);
+  vm.runInContext(`${voiceSource}\nglobalThis.voiceTest = initVoice({ orb, statusEl, hintEl, cardEl, user, loadSdk: async () => ({ Conversation }) });`, context);
   const { start, end } = context.voiceTest;
   return { startConversation: start, endConversation: end, ui, status: statusEl, sessions, syncRequests, lifecycleEvents };
 }
@@ -323,4 +323,11 @@ test("the agent's caregiver request is sent once, and failures are never reporte
   const empty = await tools.create_caregiver_action({ text: "   " });
   assert.equal(empty.status, "error");
   assert.match(empty.message, /NOT sent/);
+});
+
+test("declining the voice assistant's family request leaves it unsent", async () => {
+  const harness = voiceHarness({ confirm: () => false });
+  await harness.startConversation();
+  const result = await harness.sessions[0].callbacks.clientTools.create_caregiver_action({ text: "Arrange a ride" });
+  assert.equal(result.status, "cancelled");
 });

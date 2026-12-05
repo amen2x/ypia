@@ -1,0 +1,7 @@
+{% extends "auth_base.html" %}
+{% block title %}Try again{% endblock %}
+{% block card %}
+<h1>We couldn’t open your care information</h1>
+<p class="auth-sub">Your session may still be active. Give the connection a moment, then try again.</p>
+<a class="btn btn-primary" href="{{ request.path }}">Try again</a>
+{% endblock %}

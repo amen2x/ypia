@@ -5,7 +5,6 @@
 // from the parent's own records, and registers/syncs each conversation so it
 // can be reviewed afterwards. It drives the Y.P.I.A orb and a status line.
 
-import { Conversation } from "https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.25.0/+esm";
 import { createConversationSync } from "/static/js/voice-conversation-sync.mjs";
 
 const COPY = {
@@ -91,7 +90,27 @@ async function requestSignedUrl() {
   return body.signedUrl;
 }
 
-export function initVoice({ orb, statusEl, hintEl, cardEl, user }) {
+export function initVoice({ orb, statusEl, hintEl, cardEl, user, loadSdk = () => import("https://cdn.jsdelivr.net/npm/@elevenlabs/client@1.25.0/+esm") }) {
+  if (window.ypiaSession?.demo) {
+    statusEl.textContent = "Try a sample question";
+    hintEl.textContent = "When is my next appointment? This example uses Susan’s calendar and keeps your microphone off.";
+    async function press() {
+      orb.setBusy(true);
+      try {
+        const reply = await fetch("/api/parent/next-appointment?userId=" + encodeURIComponent(user.id));
+        if (!reply.ok) throw new Error();
+        const { appointment } = await reply.json();
+        hintEl.textContent = appointment
+          ? `Susan’s calendar shows ${appointment.title} on ${appointment.date} at ${appointment.time}.`
+          : "Susan has no upcoming appointments.";
+        statusEl.textContent = "Sample answer";
+      } catch {
+        statusEl.textContent = "Try again";
+        hintEl.textContent = "We couldn’t open Susan’s calendar. Check your connection and try again.";
+      } finally { orb.setBusy(false); }
+    }
+    return { press };
+  }
   let conversation = null;
   let activeConversationId = null;
   let activeSession = null;
@@ -195,6 +214,7 @@ export function initVoice({ orb, statusEl, hintEl, cardEl, user }) {
     }
 
     try {
+      const { Conversation } = await loadSdk();
       const signedUrl = await requestSignedUrl();
 
       session.connection = await Conversation.startSession({
@@ -366,6 +386,10 @@ export function initVoice({ orb, statusEl, hintEl, cardEl, user }) {
                 : earlier;
             }
 
+            const schedule = [payload.scheduledDate, payload.scheduledTime, payload.scheduledEndTime].filter(Boolean).join(" ");
+            if (!window.confirm(["Send this request to your family?", payload.text, schedule].filter(Boolean).join("\n\n"))) {
+              return { status: "cancelled", message: "The parent declined. No request was sent." };
+            }
             const attempt = (async () => {
               try {
                 const apiResponse = await fetch("/api/parent/caregiver-actions", {

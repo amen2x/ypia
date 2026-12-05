@@ -91,7 +91,7 @@ export function createSchedule(root) {
       const result = await api.scoreSchedule(state.parentId);
       scoreStatus.className = "status-line is-ok";
       scoreStatus.textContent = result.scoredEvents
-        ? `Reviewed ${result.scoredEvents} event${result.scoredEvents === 1 ? "" : "s"}. Each day totals 100 points.`
+        ? `${result.source === "sample" ? "Built-in scoring reviewed" : "Gemini reviewed"} ${result.scoredEvents} event${result.scoredEvents === 1 ? "" : "s"}. Each day totals 100 points.`
         : "All events are already reviewed.";
       await reload(["upcoming", "past"], { silent: true });
     } catch (error) {

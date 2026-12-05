@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { DatabaseConfigurationError } from "./db.js";
+import { clientKey } from "./protection.js";
 import { buildTrivia, prepareTrivia } from "./services/trivia.js";
 import {
   GameError,
@@ -50,6 +51,7 @@ const triviaAnswer = z
     kind: z.enum(["memory", "recall", "interest"]),
     topic: z.string().max(100).optional(),
     question: z.string().min(1).max(500),
+    receipt: z.string().length(64).optional(),
     choices: z.array(z.string().min(1).max(200)).min(2).max(4),
     answerIndex: z.number().int().min(0).max(3),
     chosenIndex: z.number().int().min(0).max(3),
@@ -131,24 +133,45 @@ function handle(route: (request: Request, response: Response) => Promise<void>) 
   };
 }
 
+// Bind each demo answer to text the server actually showed this visitor.
+function questionReceipt(parentId: string, q: { n: number; kind: string; topic?: string; question: string; choices: string[]; answerIndex: number }) {
+  return clientKey(JSON.stringify(["trivia", parentId, q.n, q.kind, q.topic, q.question, q.choices, q.answerIndex]));
+}
+
 // ----- routes -----
 
 // Called when she opens the games menu, so Gemini can start on her questions.
 gameRoutes.post("/api/trivia/prepare", handle(async (request, response) => {
   const input = parse(newTriviaSchema, request.body);
   const parent = await requirePlayer(input.userId);
-  response.status(202).json({ status: prepareTrivia(parent) });
+  response.status(202).json({ status: await prepareTrivia(parent) });
 }));
 
 gameRoutes.post("/api/trivia/new", handle(async (request, response) => {
   const input = parse(newTriviaSchema, request.body);
   const parent = await requirePlayer(input.userId);
-  response.json(await buildTrivia(parent));
+  const game = await buildTrivia(parent);
+  if (response.locals.demoSandboxId) {
+    const questions = await Promise.all(game.questions.map(async q => ({ ...q, receipt: await questionReceipt(parent.id, q) })));
+    response.json({ ...game, questions });
+    return;
+  }
+  response.json(game);
 }));
 
 gameRoutes.post("/api/games/result", handle(async (request, response) => {
   const input = parse(gameResultSchema, request.body);
   const parent = await requirePlayer(input.userId);
+  if (response.locals.demoSandboxId) {
+    if (input.game === "trivia") {
+      for (const answer of input.answers) {
+        if (answer.receipt !== await questionReceipt(parent.id, answer)) throw new GameError(400, "Use the sample questions from this game.");
+        delete answer.receipt;
+      }
+    } else {
+      delete input.info;
+    }
+  }
   const saved = await saveGameResult(parent.id, input.userId, input);
 
   // Only credit her daily streak if she actually spent real time playing,

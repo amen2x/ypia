@@ -35,7 +35,7 @@
     <span class="header-spacer"></span>
 
     <!-- The signed-in caregiver -->
-    <button id="profileButton" class="profile-btn" type="button" aria-haspopup="dialog">
+    <button id="profileButton" aria-label="Open account profile" class="profile-btn" type="button" aria-haspopup="dialog">
       <span id="profileAvatar" class="avatar" aria-hidden="true">?</span>
       <span id="profileName" class="profile-name">Account</span>
       <svg class="icon icon-chev" aria-hidden="true" style="color:var(--muted);width:1.1rem;height:1.1rem"><use href="/static/icons/sprite.svg#i-chevron-down"/></svg>
@@ -52,7 +52,7 @@
           <li><a class="rail-link" href="#medications" data-route="medications"><svg class="icon" aria-hidden="true"><use href="/static/icons/sprite.svg#i-pill"/></svg>Medications</a></li>
           <li><a class="rail-link" href="#documents" data-route="documents"><svg class="icon" aria-hidden="true"><use href="/static/icons/sprite.svg#i-file-text"/></svg>Documents</a></li>
           <li><a class="rail-link" href="#changes" data-route="changes"><svg class="icon" aria-hidden="true"><use href="/static/icons/sprite.svg#i-history"/></svg>Changes</a></li>
-          <li class="rail-sep rail-secondary" role="separator"></li>
+          <li class="rail-sep rail-secondary" aria-hidden="true"></li>
           <li class="rail-secondary"><a class="rail-link" href="#notes" data-route="notes"><svg class="icon" aria-hidden="true"><use href="/static/icons/sprite.svg#i-notebook-pen"/></svg>Notes</a></li>
         </ul>
       </nav>

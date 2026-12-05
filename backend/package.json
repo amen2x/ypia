@@ -10,7 +10,12 @@
     "db:setup": "node --env-file-if-exists=.env --import tsx src/dbSetup.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx scripts/run-tests.mjs",
-    "test:live-pipeline": "node --env-file=.env --import tsx src/testPipeline.ts"
+    "test:live-pipeline": "node --env-file=.env --import tsx src/testPipeline.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start:production": "node dist/server.js",
+    "db:migrate": "node dist/dbSetup.js",
+    "db:cleanup": "node dist/maintenance.js",
+    "test:browser": "npm run build && node scripts/browser-tests.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.24.0",
@@ -22,6 +27,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
     "@types/bcrypt": "^6.0.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
@@ -33,6 +40,6 @@
     "typescript": "^5.8.2"
   },
   "engines": {
-    "node": ">=20.6"
+    "node": ">=22.9.0"
   }
 }

@@ -112,7 +112,7 @@ function start() {
 
   const message = el("p", { class: "feedback center", role: "status", text: "Tap an empty square, then a number." });
   const cells = [];
-  const grid = el("div", { class: "sudoku", role: "grid", "aria-label": "Sudoku puzzle" });
+  const grid = el("div", { class: "sudoku", role: "group", "aria-label": "Sudoku puzzle" });
 
   for (let r = 0; r < SIZE; r += 1) {
     for (let c = 0; c < SIZE; c += 1) {

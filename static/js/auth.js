@@ -103,16 +103,17 @@
       if (problem) { showError(problem); return; }
       signIn($("email").value.trim(), $("password").value, login.querySelector("[type=submit]"));
     });
-    document.querySelectorAll("[data-demo]").forEach(function (button) {
-      button.addEventListener("click", function () {
-        showError("", "demoError");
-        setBusy(button, true, button.classList.contains("link-btn") ? "Opening Emma’s view…" : null);
-        post("/api/demo/start", { as: button.dataset.demo })
-          .then(function (data) { remember(data.user); window.location.replace(homeFor(data.user)); })
-          .catch(function (error) { setBusy(button, false); showError(error.message, "demoError"); });
-      });
-    });
   }
+
+  document.querySelectorAll("[data-demo]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      showError("", "demoError");
+      setBusy(button, true, button.classList.contains("link-btn") ? "Opening Emma’s view…" : null);
+      post("/api/demo/start", { as: button.dataset.demo })
+        .then(function (data) { remember(data.user); window.location.replace(homeFor(data.user)); })
+        .catch(function (error) { setBusy(button, false); showError(error.message, "demoError"); });
+    });
+  });
 
   // ---- sign up (parent or family member)
   [["signupParentForm", "parent"], ["signupChildForm", "child"]].forEach(function (pair) {

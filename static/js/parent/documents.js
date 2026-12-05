@@ -121,7 +121,8 @@ export function initDocuments({ user, getDisplayName, onUploadMessage, onConfirm
   uploadInput.hidden = true;
   uploadInput.setAttribute("aria-hidden", "true");
   uploadInput.tabIndex = -1;
-  document.body.append(uploadInput);
+  const sampleOnly = Boolean(window.ypiaSession?.demo);
+  if (!sampleOnly) document.body.append(uploadInput);
 
   const reviewDialog = document.getElementById("reviewDialog");
   const reviewSubtitle = document.getElementById("reviewSubtitle");
@@ -137,8 +138,22 @@ export function initDocuments({ user, getDisplayName, onUploadMessage, onConfirm
   const successChanges = document.getElementById("successChanges");
   const successCloseButton = document.getElementById("successCloseButton");
 
-  function openPicker() {
-    uploadInput.click();
+  async function openPicker() {
+    if (!sampleOnly) { uploadInput.click(); return; }
+    onUploadMessage("Opening Susan’s sample letter…", false);
+    try {
+      const response = await fetch("/api/demo/sample-letter", { method: "POST" });
+      const data = await response.json();
+      if (!response.ok) throw new Error();
+      onListChanged();
+      if (data.status === "confirmed") {
+        onUploadMessage("You already added the Community Clinic letter. Its follow-up is on Susan’s schedule.", false);
+        return;
+      }
+      openReview(data.documentId, data.review);
+      reviewSubtitle.textContent = "Sample letter with a prepared reading. " + data.sampleText;
+      onUploadMessage("", false);
+    } catch { onUploadMessage("We couldn’t open the sample letter. Please try again.", true); }
   }
 
   uploadInput.addEventListener("change", async () => {
@@ -220,6 +235,7 @@ export function initDocuments({ user, getDisplayName, onUploadMessage, onConfirm
       instructions: [...review.instructions],
     };
     reviewSubtitle.textContent = `Here's what I found in your ${review.documentTypeLabel.toLowerCase()}. Please check it before adding it to your care record. Nothing is added until you confirm.${wasUploadedBefore ? " You added this file before, so this is where you left off." : ""}`;
+    if (sampleOnly) reviewSubtitle.textContent = "This sample has a prepared reading. Check the details before adding them to Susan’s care record.";
     reviewNotes.replaceChildren();
     for (const note of Array.isArray(notes) ? notes : []) reviewNotes.append(el("p", "review-note", note.message));
     reviewNotes.hidden = reviewNotes.childElementCount === 0;
@@ -285,7 +301,7 @@ export function initDocuments({ user, getDisplayName, onUploadMessage, onConfirm
         item._editing = false;
         renderReviewSections();
       }));
-      row.append(actions);
+      if (!sampleOnly) row.append(actions);
     } else {
       const summary = section.summary(item);
       const text = el("div", "review-item-text");
@@ -304,7 +320,7 @@ export function initDocuments({ user, getDisplayName, onUploadMessage, onConfirm
           renderReviewSections();
         })
       );
-      row.append(actions);
+      if (!sampleOnly) row.append(actions);
     }
     return row;
   }
@@ -323,7 +339,7 @@ export function initDocuments({ user, getDisplayName, onUploadMessage, onConfirm
         draft.instructions = draft.instructions.filter((_, i) => i !== index);
         renderReviewSections();
       }));
-      row.append(actions);
+      if (!sampleOnly) row.append(actions);
       section.append(row);
     });
     return section;
@@ -380,7 +396,7 @@ export function initDocuments({ user, getDisplayName, onUploadMessage, onConfirm
       const response = await fetch(`/api/documents/${encodeURIComponent(documentId)}/confirm`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: user.id, editedData }),
+        body: JSON.stringify(sampleOnly ? { userId: user.id } : { userId: user.id, editedData }),
       });
       const data = await response.json().catch(() => null);
 

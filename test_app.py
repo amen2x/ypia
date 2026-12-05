@@ -138,11 +138,12 @@ class PageGuardTests(unittest.TestCase):
             html = self.client.get("/parent").get_data(as_text=True)
         self.assertNotIn("<script>alert(1)</script>", html)
 
-    def test_unreachable_backend_still_serves_the_page(self):
+    def test_unreachable_backend_offers_retry_without_rendering_private_page(self):
         self.client.set_cookie("ypia_session", "token")
         with patch.object(frontend.backend_opener, "open", side_effect=URLError("down")):
             response = self.client.get("/parent")
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn(b"Try again", response.data)
 
 
 if __name__ == "__main__":

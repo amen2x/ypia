@@ -41,7 +41,7 @@ import {
 } from "./services/caregiverActions.js";
 import { CALENDAR_ITEM_KINDS, loadCalendarItem, type CalendarItemKind } from "./services/calendarItems.js";
 import { CalendarInputError, contentDisposition, googleCalendarUrl, icsCalendar } from "./calendarExport.js";
-import { registerVoiceConversation, syncVoiceConversation } from "./services/voiceConversations.js";
+import { registerVoiceConversation, isConversationRegisteredToParent, syncVoiceConversation } from "./services/voiceConversations.js";
 import { listSharedDocuments } from "./services/caregiverDocuments.js";
 import {
   isApprovedCaregiverFor,
@@ -142,7 +142,15 @@ export function parseScheduledFields(body: Record<string, unknown> | undefined):
   return { scheduledDate, scheduledTime, scheduledEndTime };
 }
 
-const documentUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } });
+function privateInputOnly(_request: Request, response: Response, next: NextFunction): void {
+  if (response.locals.demoSandboxId) {
+    response.status(403).json({ error: "Use the Carter family's sample information in this demo.", code: "demo_sample_only" });
+    return;
+  }
+  next();
+}
+
+const documentUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 2, parts: 3, fieldSize: 1024 } });
 
 // Runs multer for the single "document" field and turns its failures into the same typed,
 // parent-safe errors the rest of the upload path uses.
@@ -355,7 +363,7 @@ const uploadLimiter = rateLimit({
 export function createApp({ requireSignIn = true }: AppOptions = {}) {
   const app = express();
   app.disable("x-powered-by");
-  // In production the backend sits behind nginx on the same machine; trust its X-Forwarded-* headers only.
+  // The same-origin web proxy connects over loopback.
   app.set("trust proxy", "loopback");
   app.use(apiHeaders);
   app.use(cors({ origin: [...allowedOrigins()], credentials: true }));
@@ -367,12 +375,18 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
   app.get("/api/health", (_request, response) => {
     response.json({ status: "ok" });
   });
+  app.get("/api/ready", async (_request, response) => {
+    try {
+      await getPool().query("SELECT 1 FROM schema_migrations LIMIT 1");
+      response.json({ status: "ready" });
+    } catch { response.status(503).json({ status: "unavailable" }); }
+  });
 
   // Returns a short-lived signed URL for the browser's ElevenLabs session. Failures carry a stable
   // `code` so the app can tell the parent (and a developer) what is wrong. Neither the responses nor
   // the logs ever contain the API key, the agent id or the signed URL: only variable NAMES, status
   // codes and error codes.
-  app.get("/api/elevenlabs/signed-url", async (_request, response) => {
+  app.get("/api/elevenlabs/signed-url", privateInputOnly, async (_request, response) => {
     const apiKey = process.env.ELEVENLABS_API_KEY;
     const agentId = process.env.ELEVENLABS_AGENT_ID;
 
@@ -403,8 +417,8 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
       }
 
       const elevenLabsResponse = await fetch(
-        `https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=${encodeURIComponent(agentId)}`,
-        { headers: { "xi-api-key": apiKey } }
+        `https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?include_conversation_id=true&agent_id=${encodeURIComponent(agentId)}`,
+        { headers: { "xi-api-key": apiKey }, signal: AbortSignal.timeout(8000) }
       );
 
       if (!elevenLabsResponse.ok) {
@@ -421,14 +435,18 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
         return;
       }
 
-      const body = (await elevenLabsResponse.json()) as { signed_url?: string };
+      const body = (await elevenLabsResponse.json()) as { signed_url?: string; conversation_id?: string };
       if (!body.signed_url) {
         fail(502, "no_signed_url", "The voice service did not return a session link");
         return;
       }
 
-      // A voice session is starting: open a database connection now so the first tool call is fast.
-      void getPool().query("SELECT 1").catch(() => undefined);
+      const conversationId = parseOptionalConversationId(body.conversation_id ?? new URL(body.signed_url).searchParams.get("conversation_id"));
+      if (!conversationId || !ownParentId) {
+        fail(502, "elevenlabs_unavailable", "Could not verify this voice session. Please try again.");
+        return;
+      }
+      await registerVoiceConversation(ownParentId, conversationId);
       response.json({ signedUrl: body.signed_url });
     } catch {
       fail(502, "elevenlabs_unreachable", "Could not reach the voice service");
@@ -481,7 +499,7 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
 
   app.post("/api/parent/check-in", async (request, response) => {
     const userId = parseUserId((request.body as Record<string, unknown> | undefined)?.userId);
-    const activityNotes =
+    const activityNotes = response.locals.demoSandboxId ? "Activity check-in" :
       parseActionText((request.body as Record<string, unknown> | undefined)?.activityNotes) ??
       "Activity check-in";
 
@@ -505,7 +523,7 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
     }
   });
 
-  app.post("/api/documents", uploadLimiter, acceptDocument, bindSessionUser, async (request, response, next) => {
+  app.post("/api/documents", privateInputOnly, uploadLimiter, acceptDocument, bindSessionUser, async (request, response, next) => {
     if (!request.file) {
       sendUploadError(response, new DocumentUploadError("no_file"));
       return;
@@ -632,6 +650,33 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
     };
   }
 
+  app.post("/api/demo/sample-letter", uploadLimiter, async (_request, response, next) => {
+    try {
+      const userId = response.locals.userId;
+      const sandbox = response.locals.demoSandboxId;
+      if (!sandbox || !userId) { response.sendStatus(403); return; }
+      const parentId = await getParentIdForUser(userId);
+      if (!parentId) { response.sendStatus(403); return; }
+      const { rows: [row] } = await getPool().query<{ date: string }>(
+        "SELECT to_char((created_at AT TIME ZONE 'America/Chicago')::date + 14, 'YYYY-MM-DD') AS date FROM demo_sandboxes WHERE id = $1",
+        [sandbox]
+      );
+      const sample = {
+        documentType: "appointment_letter" as const, medications: [], followUps: [], instructions: [],
+        appointments: [{ type: "Clinic follow-up", provider: "Dr. Gray", date: row.date, time: "10:00 AM", location: "Community Clinic" }]
+      };
+      const letter = `Dear Susan, your clinic follow-up with Dr. Gray is on ${row.date} at 10:00 AM at Community Clinic.`;
+      const saved = await saveDocumentExtraction({
+        parentId, uploadedBy: userId, documentName: "Community Clinic — sample letter.txt",
+        mimeType: "text/plain", fileSizeBytes: Buffer.byteLength(letter),
+        contentHash: createHash("sha256").update(letter).digest("hex"), extractedData: sample
+      });
+      const current = await getParentDocumentDraft(parentId, saved.id);
+      response.json({ documentId: saved.id, status: current?.status, duplicate: saved.duplicate,
+        review: buildReviewPayload(sample), sampleText: letter });
+    } catch (error) { next(error); }
+  });
+
   // The signed-in parent's own documents: safe metadata only, never extracted or reviewed content.
   app.get("/api/parent/documents", async (request, response) => {
     const userId = parseUserId(request.query.userId);
@@ -696,7 +741,14 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
     }
 
     try {
-      const result = await confirmDocument({ documentId, userId, editedData: body?.editedData });
+      let editedData = body?.editedData;
+      if (response.locals.demoSandboxId) {
+        const parent = await getParentIdForUser(userId);
+        const sample = parent && await getParentDocumentDraft(parent, documentId);
+        if (!sample) { response.status(404).json({ error: "Document not found" }); return; }
+        editedData = sample.extractedData;
+      }
+      const result = await confirmDocument({ documentId, userId, editedData });
       response.json(result);
     } catch (error: unknown) {
       if (error instanceof DocumentAccessError) {
@@ -794,7 +846,7 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
     }
   });
 
-  app.post("/api/parent/caregiver-actions", async (request, response) => {
+  app.post("/api/parent/caregiver-actions", privateInputOnly, async (request, response) => {
     const userId = parseUserId((request.body as Record<string, unknown> | undefined)?.userId);
     const text = parseActionText((request.body as Record<string, unknown> | undefined)?.text);
     const conversationId = parseOptionalConversationId(
@@ -843,7 +895,7 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
     }
   });
 
-  app.post("/api/parent/voice-conversations/register", async (request, response) => {
+  app.post("/api/parent/voice-conversations/register", privateInputOnly, async (request, response) => {
     const userId = parseUserId((request.body as Record<string, unknown> | undefined)?.userId);
     const conversationId = parseOptionalConversationId(
       (request.body as Record<string, unknown> | undefined)?.conversationId
@@ -861,7 +913,10 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
         return;
       }
 
-      await registerVoiceConversation(parentId, conversationId);
+      if (!(await isConversationRegisteredToParent(parentId, conversationId))) {
+        response.status(404).json({ error: "Conversation not found" });
+        return;
+      }
       response.status(201).json({ status: "registered" });
     } catch (error: unknown) {
       console.error("Failed to register voice conversation", error);
@@ -869,7 +924,7 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
     }
   });
 
-  app.post("/api/parent/voice-conversations/sync", async (request, response) => {
+  app.post("/api/parent/voice-conversations/sync", privateInputOnly, async (request, response) => {
     const userId = parseUserId((request.body as Record<string, unknown> | undefined)?.userId);
     const conversationId = parseOptionalConversationId(
       (request.body as Record<string, unknown> | undefined)?.conversationId
@@ -1041,6 +1096,10 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
         response.status(403).json({ error: "You are not linked to this parent" });
         return;
       }
+      if (response.locals.demoSandboxId && text !== "Book Susan’s ride to the clinic") {
+        response.status(400).json({ error: "Choose the sample task for the Carter family." });
+        return;
+      }
 
       const created = await createCaregiverAction({
         parentId,
@@ -1191,6 +1250,7 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
 
   // ---- accounts and sessions
   app.post("/api/signup", signupLimiter, async (request, response, next) => {
+    if (process.env.PORTFOLIO_ONLY === "true") { response.status(403).json({ error: "Choose a Carter family demo to get started." }); return; }
     const parsed = signupSchema.safeParse(request.body);
 
     if (!parsed.success) {
@@ -1248,6 +1308,7 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
     }
 
     try {
+      if (process.env.PORTFOLIO_ONLY === "true") { response.status(403).json({ error: "Choose a Carter family demo to get started." }); return; }
       const user = await verifyLogin(parsed.data.email, parsed.data.password);
       await startSession(request, response, user.id);
       response.json({ user });
@@ -1466,7 +1527,7 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
     }
   });
 
-  app.put("/api/parents/:id/background", async (request, response, next) => {
+  app.put("/api/parents/:id/background", privateInputOnly, async (request, response, next) => {
     const parsed = backgroundNotesSchema.safeParse(request.body);
     if (!parsed.success) {
       response.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid input" });
@@ -1486,6 +1547,7 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
 
   app.put(
     "/api/parents/:id/background/upload",
+    privateInputOnly,
     backgroundUpload.single("file"),
     bindSessionUser,
     async (request, response, next) => {
@@ -1545,13 +1607,7 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
 
   app.post("/api/parents/:id/schedule/score", async (request, response, next) => {
     try {
-      const budget = await reserve("schedule_review", response.locals.demoSandboxId as string | null);
-      if (!budget.allowed) {
-        response.status(429).json({ error: budgetMessage("schedule_review", budget), code: "review_limit" });
-        return;
-      }
-      const scoredEvents = await scoreUnreviewedSchedule(request.params.id);
-      response.json({ scoredEvents });
+      response.json(await scoreUnreviewedSchedule(request.params.id, response.locals.demoSandboxId));
     } catch (error: unknown) {
       next(error);
     }

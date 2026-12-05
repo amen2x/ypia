@@ -6,10 +6,8 @@ How the pieces fit together, and the rules the code is built to keep. For setup,
 
 ```mermaid
 flowchart LR
-  B[Browser] -->|pages| N[nginx]
-  N -->|"/ (pages)"| F[Flask + gunicorn]
-  N -->|"/api"| X[Express API]
-  F -. "who is signed in?" .-> X
+  B[Browser] -->|HTTPS| F[Flask + gunicorn]
+  F -->|API and session checks| X[Express API]
   X --> P[(PostgreSQL)]
   X --> G[Google Gemini]
   X --> E[ElevenLabs]
@@ -18,8 +16,8 @@ flowchart LR
 
 | Part | Where | Job |
 |---|---|---|
-| Website | `app.py`, `templates/`, `static/` | Serves the pages. Before rendering a page that shows care data, it asks the API who the session cookie belongs to and redirects if nobody (or the wrong kind of account) is signed in. Sets a strict Content-Security-Policy, so templates contain no inline scripts (CI checks this). In development it also forwards `/api/*` to Express; in production nginx does. |
-| API | `backend/src` (Express 5, TypeScript, run with `tsx`) | All application logic: sessions, the family circle, documents, schedule, tasks, voice tools, games. Requests are validated with zod. |
+| Website | `app.py`, `templates/`, `static/` | Serves the pages. Before rendering a page that shows care data, it asks the API who the session cookie belongs to and redirects if nobody (or the wrong kind of account) is signed in. Sets a strict Content-Security-Policy, so templates contain no inline scripts (CI checks this). It forwards `/api/*` to the private Express listener. |
+| API | `backend/src` (Express 5, TypeScript, compiled for production) | All application logic: sessions, the family circle, documents, schedule, tasks, voice tools, games. Requests are validated with zod. |
 | Database | PostgreSQL 17 | Everything both sides share. Schema in `backend/db/migrations/`. |
 | AI and data services | Gemini, ElevenLabs, RxNorm | Gemini reads documents, writes trivia, reviews calendar points and suggests facts to remember. ElevenLabs runs the voice assistant. RxNorm matches medication names. |
 
@@ -104,12 +102,11 @@ Website: `BACKEND_URL` (default `http://127.0.0.1:3000`) and `PORT`.
 
 ## Production layout
 
-One small Linux server: nginx terminates HTTPS (Let's Encrypt), sends `/api/` to Express on `127.0.0.1:3000` with the `X-Forwarded-*` headers (Express trusts the loopback proxy), and sends everything else to gunicorn serving Flask on `127.0.0.1:5000`. Both run as systemd services, and Postgres runs on the same machine. Nothing but nginx listens on a public port.
+The host terminates HTTPS. Gunicorn listens on `PORT` and forwards API requests over loopback. PostgreSQL persists sessions, limits and care records across releases. The browser connects directly to ElevenLabs during a live call. Demo visitors can try a calendar question with their microphone off. [Deployment steps](../README.md#deployment).
 
 ## Known gaps
 
 - No password reset, email verification or account deletion screen yet.
 - Appointment times use the server's timezone (`TZ`), not a per-parent timezone.
-- Rate limits are kept in memory, which is right for one API process but not for several.
 - There is no "rejected" document status. Cancelling a review simply leaves the document unconfirmed.
 - This is a prototype. It is not a medical device and is not ready for real patient data.

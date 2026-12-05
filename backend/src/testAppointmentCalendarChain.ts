@@ -155,7 +155,7 @@ test("offline appointment lookup, voice tools, routes, storage, rendering, and c
       if (init?.method === "POST") postedStatuses.push(response.status);
       return response;
     };
-    const toolContext = vm.createContext({ user: { id: parentUserId }, activeConversationId: null, fetch: fetchBrowser, sentRequests: new Map() });
+    const toolContext = vm.createContext({ window: { confirm: () => true }, user: { id: parentUserId }, activeConversationId: null, fetch: fetchBrowser, sentRequests: new Map() });
     // The real helper declarations from voice.js, so the tests exercise production code, not a copy.
     vm.runInContext(findNode(voiceSource, (node) => ts.isVariableStatement(node)
       && node.declarationList.declarations[0].name.getText() === "NOT_PROVIDED").getText(), toolContext);
@@ -457,7 +457,7 @@ test("offline appointment lookup, voice tools, routes, storage, rendering, and c
     });
 
     await t.test("no parent profile for the user, a network failure and a missing user all report NOT sent", async () => {
-      const noParent = vm.createContext({ user: { id: "unknown-user" }, activeConversationId: null, fetch: fetchBrowser, sentRequests: new Map() });
+      const noParent = vm.createContext({ window: { confirm: () => true }, user: { id: "unknown-user" }, activeConversationId: null, fetch: fetchBrowser, sentRequests: new Map() });
       for (const name of ["omitPlaceholder", "requestFailureMessage"]) {
         vm.runInContext(findNode(voiceSource, (node) => ts.isFunctionDeclaration(node) && node.name?.text === name).getText(), noParent);
       }
@@ -469,7 +469,7 @@ test("offline appointment lookup, voice tools, routes, storage, rendering, and c
       assert.match(result.message ?? "", /account/);
       assert.equal(postedStatuses.at(-1), 404);
 
-      const offline = vm.createContext({ user: { id: parentUserId }, activeConversationId: null, fetch: async () => { throw new Error("offline"); }, sentRequests: new Map() });
+      const offline = vm.createContext({ window: { confirm: () => true }, user: { id: parentUserId }, activeConversationId: null, fetch: async () => { throw new Error("offline"); }, sentRequests: new Map() });
       for (const name of ["omitPlaceholder", "requestFailureMessage"]) {
         vm.runInContext(findNode(voiceSource, (node) => ts.isFunctionDeclaration(node) && node.name?.text === name).getText(), offline);
       }
@@ -479,7 +479,7 @@ test("offline appointment lookup, voice tools, routes, storage, rendering, and c
       assert.equal(offlineResult.status, "error");
       assert.match(offlineResult.message ?? "", /NOT sent/);
 
-      const noUser = vm.createContext({ user: null, activeConversationId: null, fetch: fetchBrowser, sentRequests: new Map() });
+      const noUser = vm.createContext({ window: { confirm: () => true }, user: null, activeConversationId: null, fetch: fetchBrowser, sentRequests: new Map() });
       const noUserTool = vm.runInContext(toolSource("create_caregiver_action"), noUser) as (input: ToolInput) => Promise<ToolResult>;
       assert.match((await noUserTool({ text: "Ride please" })).message ?? "", /NOT sent/);
       assert.match((await createAction({ text: "   " })).message ?? "", /NOT sent/);

@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
+import { reserve } from "./usageBudget.js";
 import { getPool } from "../db.js";
 
 interface ScheduleEventForScoring {
@@ -47,7 +48,7 @@ function getGeminiApiKey(): string {
 
 async function reviewScheduleWithGemini(events: ScheduleEventForScoring[]): Promise<PointReview[]> {
   const apiKey = getGeminiApiKey();
-  const client = new GoogleGenAI({ apiKey });
+  const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: 25000 } });
   const eventList = events.map((event) => ({
     eventId: event.id,
     title: event.title,
@@ -99,7 +100,36 @@ Events: ${JSON.stringify(eventList)}`
   return reviews;
 }
 
-export async function scoreUnreviewedSchedule(parentId: string): Promise<number> {
+// A full day's points always total 100, even with no provider or an exhausted allowance.
+function equalPoints(events: ScheduleEventForScoring[]): PointReview[] {
+  const days = new Map<string, ScheduleEventForScoring[]>();
+  const format = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" });
+  for (const event of events) {
+    const date = format.format(event.start_time);
+    if (!days.has(date)) days.set(date, []);
+    days.get(date)!.push(event);
+  }
+  return [...days.values()].flatMap(day => day.map((event, index) => ({
+    eventId: event.id, pointValue: Math.floor(100 / day.length) + Number(index < 100 % day.length),
+    rationale: "Built-in scoring shares 100 points evenly across this day's activities."
+  })));
+}
+
+export async function scoreUnreviewedSchedule(parentId: string, sandboxId?: string) {
+  const pool = getPool();
+  const { rows } = await pool.query<{ token: string }>(
+    `INSERT INTO schedule_review_leases AS l (parent_id, expires_at) VALUES ($1, now() + interval '2 minutes')
+     ON CONFLICT (parent_id) DO UPDATE SET token = gen_random_uuid(), expires_at = excluded.expires_at
+     WHERE l.expires_at <= now() RETURNING token`, [parentId]);
+  if (!rows[0]) return { scoredEvents: 0, source: "busy" };
+  try {
+    return await scoreEvents(parentId, sandboxId);
+  } finally {
+    await pool.query("DELETE FROM schedule_review_leases WHERE parent_id = $1 AND token = $2", [parentId, rows[0].token]);
+  }
+}
+
+async function scoreEvents(parentId: string, sandboxId?: string) {
   const pool = getPool();
   const result = await pool.query<ScheduleEventForScoring>(
     `SELECT id, title, description, category, start_time, end_time, location, with_whom
@@ -110,13 +140,21 @@ export async function scoreUnreviewedSchedule(parentId: string): Promise<number>
          FROM schedule
          WHERE parent_id = $1 AND point_value IS NULL
        )
-     ORDER BY start_time ASC`,
+     ORDER BY start_time ASC, id ASC`,
     [parentId]
   );
 
-  if (result.rows.length === 0) return 0;
+  if (result.rows.length === 0) return { scoredEvents: 0, source: "current" };
 
-  const reviews = await reviewScheduleWithGemini(result.rows);
+  let reviews: PointReview[];
+  let source = "sample";
+  try {
+    const live = process.env.GEMINI_API_KEY && (await reserve("schedule_review", sandboxId)).allowed;
+    reviews = live ? await reviewScheduleWithGemini(result.rows) : equalPoints(result.rows);
+    if (live) source = "gemini";
+  } catch {
+    reviews = equalPoints(result.rows);
+  }
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -138,5 +176,5 @@ export async function scoreUnreviewedSchedule(parentId: string): Promise<number>
     client.release();
   }
 
-  return reviews.length;
+  return { scoredEvents: reviews.length, source };
 }

@@ -72,7 +72,7 @@
 .rail-link:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
 .rail-link[aria-current="page"] { color: #fff; background: rgba(255, 255, 255, 0.1); }
 .rail-sep { height: 1px; margin: 0.6rem 0.7rem; background: rgba(246, 241, 225, 0.18); }
-.rail-secondary .rail-link { font-weight: 500; color: rgba(246, 241, 225, 0.68); }
+.rail-secondary .rail-link { font-weight: 500; color: #f6f1e1; }
 /* The open-request count is just a number, not a badge. */
 .nav-count { margin-left: auto; font-family: var(--font-display); font-weight: 700; font-size: 0.85rem; color: #f0b99a; }
 .cg-rail :focus-visible { outline-color: #fff; }

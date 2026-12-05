@@ -11,6 +11,8 @@
 # environment files 
 **/.env/
 **/.env.*
+**/test-results/
+**/playwright-report/
 
 # local development database (npm run dev:local)
 **/.local-db/

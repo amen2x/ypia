@@ -90,9 +90,8 @@ To use your own accounts, sign up the parent first, then the family member with 
 
 ```mermaid
 flowchart LR
-  B[Browser] --> N[nginx]
-  N -->|pages| F[Flask]
-  N -->|/api| X[Express + TypeScript]
+  B[Browser] -->|HTTPS| F[Flask + gunicorn]
+  F -->|/api| X[Express + TypeScript]
   X --> P[(PostgreSQL)]
   X --> G[Gemini]
   X --> E[ElevenLabs]
@@ -106,13 +105,13 @@ flowchart LR
 
 The document pipeline, sessions, demo sandboxes and spending caps are explained in **[docs/architecture.md](docs/architecture.md)**.
 
-**Stack:** Python · Flask · gunicorn · Node.js · Express · TypeScript · zod · PostgreSQL · Google Gemini · ElevenLabs · RxNorm · GitHub Actions · nginx
+**Stack:** Python · Flask · gunicorn · Node.js · Express · TypeScript · zod · PostgreSQL · Google Gemini · ElevenLabs · RxNorm · GitHub Actions · Docker
 
 ---
 
 ## Run it locally
 
-**You need** Node.js 20.6+ and Python 3.9+. You don't need a database: `npm run dev:local` downloads Postgres and runs it inside the project folder.
+**You need** Node.js 22.9+ and Python 3.9+. You don't need a database: `npm run dev:local` downloads Postgres and runs it inside the project folder.
 
 ```sh
 git clone https://github.com/amen2x/ypia.git && cd ypia
@@ -148,13 +147,21 @@ cd backend && npm run typecheck && npm test   # 16 suites on a fresh, throwaway 
 python -m unittest -v test_app                # website: page guards, proxy, headers
 ```
 
+For the desktop and mobile browser checks, run `npx playwright install chromium` and `npm run test:browser` in `backend/` with the Python dependencies installed. The runner starts disposable local services and verifies that sessions survive an API restart.
+
 The suites cover sign-in and access control (unrelated, pending, declined, revoked and substituted-id cases), the document pipeline from upload to confirmation, medication reconciliation, calendar export, the voice request flow and demo isolation. [CI](.github/workflows/ci.yml) runs all of them on Postgres 17 on every push, with a dependency audit and a check that templates contain no inline scripts.
 
 ---
 
 ## Deployment
 
-The live site runs on one small Linux server. nginx serves HTTPS (Let's Encrypt), sends `/api/` to the Express API and everything else to Flask under gunicorn. Both run as systemd services next to PostgreSQL, and only nginx is reachable from outside. In production, set `PUBLIC_ORIGIN=https://your-domain` and `COOKIE_SECURE=true`, and `TZ` to the family's timezone. See [docs/architecture.md](docs/architecture.md#production-layout).
+Deploy the repository’s root [Dockerfile](Dockerfile) as one web service with HTTPS and persistent PostgreSQL. The image starts the API and website together and defaults to the fictional Carter family demo.
+
+1. Select the `main` branch and the Docker runtime on the host. Leave its start-command override empty.
+2. Set `DATABASE_URL` to a direct PostgreSQL connection with a trusted TLS certificate and permission to apply migrations. Set `PUBLIC_ORIGIN` to the exact public HTTPS origin, including the scheme. The image sets `PORTFOLIO_ONLY=true` and `COOKIE_SECURE=true`. Set `TZ=America/Chicago` for the sample family's appointments. See the [environment template](deploy/portfolio.env.example).
+3. Set the host’s health check to `/healthz`. On first start the API applies migrations before the web service accepts traffic. Verify `/api/ready` returns `{"status":"ready"}`, then open `/login` and choose Susan. Review the sample letter, switch to Mike, and check the appointment. Portfolio mode uses one-tap entry and works without provider keys.
+
+To build the same image locally, run `docker build -t ypia .` from the repository root. To roll back, redeploy the previous known-good commit against a compatible schema. Take a database backup before a schema change. Test a restore separately if the older release needs the earlier schema.
 
 ---
 

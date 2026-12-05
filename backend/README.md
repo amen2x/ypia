@@ -1,6 +1,6 @@
 # Y.P.I.A. API
 
-Express 5 + TypeScript (run directly with `tsx`, no build step). See the [main README](../README.md) to run the whole app and [docs/architecture.md](../docs/architecture.md) for how it works.
+Express 5 + TypeScript with `tsx` for development and compiled JavaScript in the production image. See the [main README](../README.md) to run the whole app and [docs/architecture.md](../docs/architecture.md) for how it works.
 
 | Command | What it does |
 |---|---|

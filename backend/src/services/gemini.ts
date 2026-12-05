@@ -102,9 +102,8 @@ function getGeminiApiKey(): string {
   return apiKey;
 }
 
-function sanitizeGeminiError(error: unknown, apiKey: string): string {
-  const message = error instanceof Error ? error.message : "unknown error";
-  return message.replaceAll(apiKey, "[redacted]").replaceAll(encodeURIComponent(apiKey), "[redacted]");
+function sanitizeGeminiError(error: unknown): string {
+  return error instanceof GeminiExtractionError ? error.kind : `HTTP ${getHttpStatus(error) ?? "unavailable"}`;
 }
 
 function getHttpStatus(error: unknown): number | null {
@@ -121,14 +120,13 @@ function isTransientGeminiError(error: unknown): boolean {
 function logGeminiFailure(
   model: (typeof models)[number],
   error: unknown,
-  apiKey: string,
   nextModel?: (typeof models)[number],
 ): void {
   const status = getHttpStatus(error);
   const statusLabel = status === null ? "HTTP status unavailable" : `HTTP ${status}`;
   const destination = nextModel ? `trying ${nextModel.label}` : "not retrying";
   console.warn(
-    `${model.label} failed (${statusLabel}): ${sanitizeGeminiError(error, apiKey)}; ${destination}`,
+    `${model.label} failed (${statusLabel}): ${sanitizeGeminiError(error)}; ${destination}`,
   );
 }
 
@@ -149,7 +147,7 @@ export function parseGeminiResponse(text: string | undefined): ExtractedDocument
 export async function extractWithGemini(filePath: string, mimeType: string): Promise<ExtractedDocument> {
   const fileData = await readFile(filePath);
   const apiKey = getGeminiApiKey();
-  const client = new GoogleGenAI({ apiKey });
+  const client = new GoogleGenAI({ apiKey, httpOptions: { timeout: 25000 } });
   let modelIndex = 0;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -174,12 +172,12 @@ export async function extractWithGemini(filePath: string, mimeType: string): Pro
       return parseGeminiResponse(response.text);
     } catch (error: unknown) {
       if (!isTransientGeminiError(error) || attempt === maxAttempts) {
-        logGeminiFailure(activeModel, error, apiKey);
-        throw new GeminiExtractionError(classifyFailure(error), `Gemini extraction failed: ${sanitizeGeminiError(error, apiKey)}`);
+        logGeminiFailure(activeModel, error);
+        throw new GeminiExtractionError(classifyFailure(error), `Gemini extraction failed: ${sanitizeGeminiError(error)}`);
       }
 
       const nextModel = models[modelIndex + 1];
-      logGeminiFailure(activeModel, error, apiKey, nextModel);
+      logGeminiFailure(activeModel, error, nextModel);
       modelIndex += 1;
       await wait(attempt * 1000);
     }

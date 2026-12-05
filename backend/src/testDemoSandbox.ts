@@ -191,3 +191,23 @@ test("two HTTP instances enforce one sign-in limit and return a retry time", asy
     await second.close();
   }
 });
+
+test("sample letters are private, repeatable, and only carry their supplied reading into the care record", async () => {
+  const { visitor, user } = await openDemo();
+  assert.equal((await visitor.post("/api/documents", {})).status, 403);
+  assert.equal((await visitor.get("/api/elevenlabs/signed-url")).status, 403);
+  const letters = await Promise.all([visitor.post("/api/demo/sample-letter"), visitor.post("/api/demo/sample-letter")]);
+  const id = letters[0].body.documentId;
+  assert.ok(id);
+  assert.equal(letters[1].body.documentId, id);
+  const second = await openDemo();
+  assert.equal((await second.visitor.post(`/api/documents/${id}/confirm`, { userId: second.user.id })).status, 404);
+  for (let i = 0; i < 2; ++i) {
+    const result = await visitor.post(`/api/documents/${id}/confirm`, { userId: user.id, editedData: { instructions: ["unsaved visitor text"] } });
+    assert.equal(result.body.status, i === 0 ? "confirmed" : "already_confirmed");
+  }
+  const { rows } = await pool.query("SELECT title FROM appointments WHERE source_document_id = $1", [id]);
+  assert.deepEqual(rows, [{ title: "Clinic follow-up" }]);
+  const saved = await pool.query("SELECT reviewed_data FROM documents WHERE id = $1", [id]);
+  assert.deepEqual(saved.rows[0].reviewed_data.instructions, []);
+});

@@ -53,7 +53,7 @@ export function createNotes(root) {
   Object.assign(fileInput, { type: "file", accept: ".txt,.json,.md,.csv,text/plain,application/json,text/markdown", hidden: true });
   fileInput.setAttribute("aria-hidden", "true");
   fileInput.tabIndex = -1;
-  viewActions.append(edit, upload, fileInput);
+  if (!window.ypiaSession?.demo) viewActions.append(edit, upload, fileInput);
 
   const status = el("p", "status-line");
   status.setAttribute("role", "status");
