@@ -1,8 +1,7 @@
 import { createApp } from "./app.js";
 import { closePool, getPool } from "./db.js";
 import { migrate } from "./migrate.js";
-import { deleteExpiredSandboxes } from "./services/demoSandbox.js";
-import { deleteExpiredSessions } from "./session.js";
+import { maintenance } from "./maintenance.js";
 
 const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "127.0.0.1";
@@ -19,23 +18,20 @@ async function prepareDatabase(): Promise<void> {
   }
 }
 
-// Expired demo sandboxes (and everything in them) and expired sessions are removed on a timer.
-async function maintenance(): Promise<void> {
-  try {
-    const sandboxes = await deleteExpiredSandboxes();
-    const sessions = await deleteExpiredSessions();
-    if (sandboxes || sessions) console.log(`[maintenance] removed ${sandboxes} expired demo(s) and ${sessions} expired session(s)`);
-  } catch (error) {
-    console.error("[maintenance] cleanup failed:", error instanceof Error ? error.message : error);
-  }
+async function runCleanup(): Promise<void> {
+  try { await maintenance(); }
+  catch { console.error("[maintenance] Database cleanup failed."); }
 }
 
+if (process.env.NODE_ENV === "production" && (!process.env.PUBLIC_ORIGIN || process.env.COOKIE_SECURE !== "true")) {
+  throw new Error("Production requires PUBLIC_ORIGIN and COOKIE_SECURE=true.");
+}
 await prepareDatabase();
 const server = createApp().listen(port, host, () => {
   console.log(`Backend listening on http://${host}:${port}`);
 });
-void maintenance();
-const timer = setInterval(() => void maintenance(), MAINTENANCE_EVERY_MS);
+void runCleanup();
+const timer = setInterval(() => void runCleanup(), MAINTENANCE_EVERY_MS);
 timer.unref();
 
 // Finish in-flight requests, then close the database pool (systemd sends SIGTERM on stop and restart).

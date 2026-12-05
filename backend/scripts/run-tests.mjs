@@ -99,7 +99,7 @@ try {
   }
   await prepare(url);
 
-  const env = { ...process.env, YPIA_DATABASE_URL: url, DATABASE_URL: url, RATE_LIMITS: "off", TZ: process.env.TZ ?? "America/Chicago" };
+  const env = { ...process.env, YPIA_DATABASE_URL: url, DATABASE_URL: url, RATE_LIMITS: "off", RXNORM_OFFLINE: "true", TZ: process.env.TZ ?? "America/Chicago" };
   // Suites never call paid services: no keys, so every external call takes its offline path.
   for (const key of ["TIMESCALE_SERVICE_URL", "GEMINI_API_KEY", "ELEVENLABS_API_KEY", "ELEVENLABS_AGENT_ID"]) delete env[key];
 

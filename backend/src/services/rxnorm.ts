@@ -11,8 +11,9 @@ interface PropertiesResponse {
 }
 
 async function fetchRxNorm<T>(path: string): Promise<T | null> {
+  if (process.env.RXNORM_OFFLINE === "true") return null;
   try {
-    const response = await fetch(`${rxNormBaseUrl}${path}`);
+    const response = await fetch(`${rxNormBaseUrl}${path}`, { signal: AbortSignal.timeout(3000) });
     if (!response.ok) return null;
     return (await response.json()) as T;
   } catch {

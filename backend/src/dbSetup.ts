@@ -7,17 +7,10 @@ import { pathToFileURL } from "node:url";
 import pg from "pg";
 import { migrate } from "./migrate.js";
 
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-
-export function poolConfig(connectionString: string): pg.ClientConfig {
-  const url = new URL(connectionString);
-  const local = LOCAL_HOSTS.has(url.hostname);
-  url.search = "";
-  return local ? { connectionString: url.toString() } : { connectionString: url.toString(), ssl: { rejectUnauthorized: false } };
-}
+import { buildPoolConfig } from "./db.js";
 
 export async function setupDatabase(connectionString: string, { log = console.log }: { log?: (message: string) => void } = {}): Promise<void> {
-  const client = new pg.Client(poolConfig(connectionString));
+  const client = new pg.Client(buildPoolConfig(connectionString));
   await client.connect();
   try {
     const applied = await migrate(client, { log });

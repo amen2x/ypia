@@ -80,7 +80,8 @@ export async function readSession(request: Request): Promise<ActiveSession | nul
   const { rows } = await getPool().query<{ user_id: string; demo_sandbox_id: string | null; expires_at: Date; last_seen_at: Date }>(
     `SELECT s.user_id, u.demo_sandbox_id, s.expires_at, s.last_seen_at
      FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = $1 AND s.expires_at > now()`,
+     LEFT JOIN demo_sandboxes d ON d.id = u.demo_sandbox_id
+     WHERE s.token_hash = $1 AND s.expires_at > now() AND (u.demo_sandbox_id IS NULL OR d.expires_at > now())`,
     [tokenHash],
   );
   const row = rows[0];

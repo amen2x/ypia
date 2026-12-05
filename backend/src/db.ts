@@ -17,15 +17,14 @@ export function databaseUrl(): string | undefined {
 
 const tlsOptions = () => ({ rejectUnauthorized: process.env.DATABASE_SSL_NO_VERIFY !== "true" });
 
-export function buildPoolConfig(): PoolConfig {
-  let connectionString = databaseUrl();
+export function buildPoolConfig(connectionString = databaseUrl()): PoolConfig {
 
   if (connectionString) {
     let local = false;
     try {
       const url = new URL(connectionString);
       local = LOCAL_HOSTS.has(url.hostname);
-      url.search = "";
+      for (const name of ["sslmode", "sslcert", "sslkey", "sslrootcert"]) url.searchParams.delete(name);
       connectionString = url.toString();
     } catch {
       // Not a standard URI — leave connectionString as-is.
@@ -65,7 +64,7 @@ export function getPool(): Pool {
     // Without this handler, an error on an idle client crashes the process
     // (or gets swallowed entirely depending on Node version) with no log line.
     pool.on("error", (err) => {
-      console.error("Unexpected error on idle Postgres client:", err);
+      console.error("Idle database connection closed", err.name);
     });
   }
   return pool;

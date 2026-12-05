@@ -62,7 +62,6 @@ import { getParentBackground, isValidScheduleRange, resolveTimezone, getParentSc
 import { bindSessionUser, canAccessParent, endSession, readSession, requireSession, startSession } from "./session.js";
 import { decideFamilyRequest, describeSessionUser, isOwnParentProfile, listFamilyForParent } from "./services/family.js";
 import {
-  clientKey,
   createSandbox,
   DEMO_PASSWORD,
   demoPersonaForEmail,
@@ -1210,7 +1209,7 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
 
   // Opens a private demo sandbox and signs this browser in as one of the demo family.
   async function openDemo(request: Request, response: Response, persona: DemoPersona): Promise<void> {
-    const sandbox = await createSandbox(clientKey(clientIp(request)));
+    const sandbox = await createSandbox(clientIp(request));
     await startSession(request, response, sandbox.people[persona], sandbox.expiresAt);
     response.status(201).json({ user: await describeSessionUser(sandbox.people[persona]), demo: { expiresAt: sandbox.expiresAt.toISOString(), persona } });
   }

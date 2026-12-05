@@ -1,17 +1,8 @@
 // Request-level protection: rate limits, same-origin checks for state changes, and response headers.
 import type { NextFunction, Request, Response } from "express";
 
-// ---------------------------------------------------------------------------
-// Rate limiting
-//
-// A fixed-window counter per key, kept in memory. Y.P.I.A. runs as a single backend process, so this
-// is exact; with several processes each would enforce its own share (acceptable for these limits).
-// ---------------------------------------------------------------------------
-
-interface Window {
-  count: number;
-  resetAt: number;
-}
+import { createHmac } from "node:crypto";
+import { getPool } from "./db.js";
 
 export interface RateLimitOptions {
   name: string;
@@ -21,45 +12,41 @@ export interface RateLimitOptions {
   message?: string;
 }
 
-const stores = new Set<Map<string, Window>>();
+let secret: string | undefined;
+
+export async function clientKey(identifier: string): Promise<string> {
+  if (!secret) {
+    const { rows } = await getPool().query<{ secret: string }>("SELECT secret FROM request_key WHERE singleton");
+    secret = rows[0].secret;
+  }
+  return createHmac("sha256", secret).update(identifier).digest("hex");
+}
 
 export function rateLimit({ name, windowMs, max, key, message }: RateLimitOptions) {
-  const windows = new Map<string, Window>();
-  stores.add(windows);
-  return function limit(request: Request, response: Response, next: NextFunction): void {
-    if (process.env.RATE_LIMITS === "off") {
-      next();
-      return;
-    }
+  return async function limit(request: Request, response: Response, next: NextFunction): Promise<void> {
     const id = key(request, response);
-    if (!id) {
+    if (!id || (process.env.NODE_ENV !== "production" && process.env.RATE_LIMITS === "off")) {
       next();
       return;
     }
-    const now = Date.now();
-    let window = windows.get(id);
-    if (!window || window.resetAt <= now) {
-      window = { count: 0, resetAt: now + windowMs };
-      windows.set(id, window);
-    }
-    window.count += 1;
-    if (window.count > max) {
-      const retryAfter = Math.ceil((window.resetAt - now) / 1000);
-      response.setHeader("Retry-After", String(retryAfter));
-      console.warn(`[rate-limit] ${name} limit reached`);
+    const bucket = await clientKey(name + ":" + id);
+    const { rows: [window] } = await getPool().query<{ used: number; retry: number }>(
+      `INSERT INTO request_windows AS w (bucket, used, expires_at)
+       VALUES ($1, 1, now() + $2 * interval '1 millisecond')
+       ON CONFLICT (bucket) DO UPDATE SET
+         used = CASE WHEN w.expires_at <= now() THEN 1 ELSE least(w.used + 1, $3::int + 1) END,
+         expires_at = CASE WHEN w.expires_at <= now() THEN excluded.expires_at ELSE w.expires_at END
+       RETURNING used, greatest(1, ceil(extract(epoch FROM expires_at - now())))::int AS retry`,
+      [bucket, windowMs, max]
+    );
+    if (window.used > max) {
+      response.setHeader("Retry-After", String(window.retry));
       response.status(429).json({ error: message ?? "Too many attempts. Please wait a few minutes and try again.", code: "rate_limited" });
       return;
     }
     next();
   };
 }
-
-// Drop finished windows so memory stays bounded.
-const sweep = setInterval(() => {
-  const now = Date.now();
-  for (const windows of stores) for (const [id, window] of windows) if (window.resetAt <= now) windows.delete(id);
-}, 60_000);
-sweep.unref();
 
 export const clientIp = (request: Request) => request.ip ?? request.socket.remoteAddress ?? "unknown";
 
@@ -73,7 +60,7 @@ export const clientIp = (request: Request) => request.ip ?? request.socket.remot
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export function allowedOrigins(): Set<string> {
-  const origins = new Set(["http://localhost:5000", "http://127.0.0.1:5000", "http://localhost:3000", "http://127.0.0.1:3000"]);
+  const origins = new Set<string>(process.env.PUBLIC_ORIGIN || process.env.NODE_ENV === "production" ? [] : ["http://localhost:5000", "http://127.0.0.1:5000", "http://localhost:3000", "http://127.0.0.1:3000"]);
   for (const origin of (process.env.PUBLIC_ORIGIN ?? "").split(",")) if (origin.trim()) origins.add(origin.trim().replace(/\/$/, ""));
   return origins;
 }
@@ -88,14 +75,7 @@ export function sameOriginOnly(request: Request, response: Response, next: NextF
     next(); // same-origin form posts from older browsers, curl, server-to-server; the cookie rules still apply
     return;
   }
-  const host = request.headers["x-forwarded-host"] ?? request.headers.host;
-  let sameHost = false;
-  try {
-    sameHost = typeof host === "string" && new URL(origin).host === host.split(",")[0].trim();
-  } catch {
-    sameHost = false;
-  }
-  if (sameHost || allowedOrigins().has(origin)) {
+  if (allowedOrigins().has(origin)) {
     next();
     return;
   }

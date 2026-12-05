@@ -9,7 +9,7 @@
 //
 // Sandboxes expire (DEMO_TTL_MINUTES, default 120). Deleting the sandbox row cascades to the users,
 // parents, sessions and every record that belongs to them.
-import { createHash, randomBytes } from "node:crypto";
+import { clientKey } from "../protection.js";
 import { getPool } from "../db.js";
 import { DEMO_PERSONAS, seedFamily, type DemoPersona } from "./demoFamily.js";
 
@@ -30,11 +30,7 @@ export class DemoUnavailableError extends Error {
   }
 }
 
-// IPs are only kept as a salted hash, for the per-visitor limit. The salt changes when the server restarts.
-const salt = randomBytes(16);
-export const clientKey = (ip: string | undefined) => createHash("sha256").update(salt).update(ip ?? "unknown").digest("hex").slice(0, 32);
-
-export const isDemoPersona = (value: unknown): value is DemoPersona => typeof value === "string" && value in DEMO_PERSONAS;
+export const isDemoPersona = (value: unknown): value is DemoPersona => typeof value === "string" && Object.hasOwn(DEMO_PERSONAS, value);
 
 export function demoPersonaForEmail(email: string): DemoPersona | null {
   const normalized = email.trim().toLowerCase();
@@ -47,12 +43,13 @@ export interface Sandbox {
   people: Record<DemoPersona, string>;
 }
 
-export async function createSandbox(client: string): Promise<Sandbox> {
+export async function createSandbox(visitor: string): Promise<Sandbox> {
+  const client = await clientKey(visitor);
   const db = await getPool().connect();
   try {
     await db.query("BEGIN");
-    // One sandbox at a time per visitor key, so the limits below cannot be raced past.
-    await db.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`demo:${client}`]);
+    // Different visitors also compete for the same global capacity.
+    await db.query("SELECT singleton FROM request_key WHERE singleton FOR UPDATE");
     const { rows: [counts] } = await db.query<{ active: number; recent: number }>(
       `SELECT count(*) FILTER (WHERE expires_at > now())::int AS active,
               count(*) FILTER (WHERE client_hash = $1 AND created_at > now() - interval '1 hour')::int AS recent

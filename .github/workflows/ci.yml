@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, production-ready]
+    branches: [main, production-ready, portfolio-readiness]
   pull_request:
 
 permissions:

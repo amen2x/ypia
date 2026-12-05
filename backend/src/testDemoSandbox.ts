@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { closePool, getPool } from "./db.js";
-import { clientKey, createSandbox, deleteExpiredSandboxes, DemoUnavailableError } from "./services/demoSandbox.js";
+import { createSandbox, deleteExpiredSandboxes, DemoUnavailableError } from "./services/demoSandbox.js";
 import { reserve } from "./services/usageBudget.js";
 import { startServer, Visitor } from "./testHttp.js";
 
@@ -124,7 +124,7 @@ test("an expired sandbox is deleted with everything in it, and its visitors are 
 });
 
 test("paid services are rationed per sandbox and per day", async () => {
-  const sandbox = await createSandbox(clientKey(`budget-${Date.now()}`));
+  const sandbox = await createSandbox(`budget-${Date.now()}`);
   for (let i = 0; i < 3; i += 1) assert.deepEqual(await reserve("document_reading", sandbox.id), { allowed: true });
   assert.deepEqual(await reserve("document_reading", sandbox.id), { allowed: false, scope: "demo" });
 
@@ -145,7 +145,7 @@ test("paid services are rationed per sandbox and per day", async () => {
 
 test("one connection cannot open unlimited sandboxes", async () => {
   process.env.DEMO_PER_CLIENT_PER_HOUR = "2";
-  const key = clientKey(`flood-${Date.now()}`);
+  const key = `flood-${Date.now()}`;
   await createSandbox(key);
   await createSandbox(key);
   await assert.rejects(createSandbox(key), (error: unknown) => error instanceof DemoUnavailableError && error.reason === "too_many");
@@ -154,8 +154,40 @@ test("one connection cannot open unlimited sandboxes", async () => {
 
 test("sandboxes are created concurrently without interfering", async () => {
   const started = Date.now();
-  const sandboxes = await Promise.all(Array.from({ length: 8 }, (_, i) => createSandbox(clientKey(`parallel-${i}-${started}`))));
+  const sandboxes = await Promise.all(Array.from({ length: 8 }, (_, i) => createSandbox(`parallel-${i}-${started}`)));
   assert.equal(new Set(sandboxes.map((s) => s.id)).size, 8);
   const { rows } = await pool.query("SELECT count(*)::int AS n FROM users WHERE demo_sandbox_id = ANY($1)", [sandboxes.map((s) => s.id)]);
   assert.equal(rows[0].n, 24);
+});
+
+test("only one visitor can claim the last active sandbox", async () => {
+  const { rows } = await pool.query("SELECT count(*)::int AS active FROM demo_sandboxes WHERE expires_at > now()");
+  process.env.DEMO_MAX_ACTIVE = String(rows[0].active + 1);
+  try {
+    const results = await Promise.allSettled([createSandbox("capacity-a"), createSandbox("capacity-b")]);
+    assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
+    const refused = results.find(result => result.status === "rejected");
+    assert.ok(refused?.reason instanceof DemoUnavailableError && refused.reason.reason === "busy");
+  } finally {
+    delete process.env.DEMO_MAX_ACTIVE;
+  }
+});
+
+test("two HTTP instances enforce one sign-in limit and return a retry time", async () => {
+  const second = await startServer();
+  const previous = process.env.RATE_LIMITS;
+  delete process.env.RATE_LIMITS;
+  try {
+    const clients = [new Visitor(server.base), new Visitor(second.base)];
+    const attempts = await Promise.all(Array.from({ length: 10 }, (_, index) =>
+      clients[index % 2].post("/api/login", { email: "limit@example.com" })));
+    assert.equal(attempts.filter(r => r.status === 400).length, 8);
+    const refused = attempts.filter(r => r.status === 429);
+    assert.equal(refused.length, 2);
+    assert.ok(refused.every(r => Number(r.headers.get("retry-after")) > 0));
+  } finally {
+    if (previous === undefined) delete process.env.RATE_LIMITS;
+    else process.env.RATE_LIMITS = previous;
+    await second.close();
+  }
 });

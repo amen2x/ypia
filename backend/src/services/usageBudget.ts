@@ -37,28 +37,35 @@ export type BudgetDecision = { allowed: true } | { allowed: false; scope: "demo"
  * The sandbox allowance is taken first; if the daily ceiling then refuses, the sandbox unit is returned.
  */
 export async function reserve(kind: BudgetKind, demoSandboxId: string | null | undefined): Promise<BudgetDecision> {
-  const pool = getPool();
-  const column = SANDBOX_COLUMN[kind];
-  if (demoSandboxId && column) {
-    const { rowCount } = await pool.query(
-      `UPDATE demo_sandboxes SET ${column} = ${column} + 1 WHERE id = $1 AND ${column} < $2`,
-      [demoSandboxId, sandboxLimit(kind)],
-    );
-    if (!rowCount) return { allowed: false, scope: "demo" };
-  }
   const ceiling = dailyLimit(kind);
-  const { rowCount } = ceiling <= 0 ? { rowCount: 0 } : await pool.query(
-    `INSERT INTO usage_counters (day, kind, count) VALUES (current_date, $1, 1)
-     ON CONFLICT (day, kind) DO UPDATE SET count = usage_counters.count + 1 WHERE usage_counters.count < $2`,
-    [kind, ceiling],
-  );
-  if (!rowCount) {
+  if (ceiling === 0) return { allowed: false, scope: "daily" };
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    const column = SANDBOX_COLUMN[kind];
     if (demoSandboxId && column) {
-      await pool.query(`UPDATE demo_sandboxes SET ${column} = ${column} - 1 WHERE id = $1 AND ${column} > 0`, [demoSandboxId]);
+      const result = await client.query(
+        `UPDATE demo_sandboxes SET ${column} = ${column} + 1 WHERE id = $1 AND expires_at > now() AND ${column} < $2`,
+        [demoSandboxId, sandboxLimit(kind)]
+      );
+      if (!result.rowCount) {
+        await client.query("ROLLBACK");
+        return { allowed: false, scope: "demo" };
+      }
     }
-    return { allowed: false, scope: "daily" };
+    const daily = await client.query(
+      `INSERT INTO usage_counters (day, kind, count) VALUES (current_date, $1, 1)
+       ON CONFLICT (day, kind) DO UPDATE SET count = usage_counters.count + 1 WHERE usage_counters.count < $2`,
+      [kind, ceiling]
+    );
+    await client.query(daily.rowCount ? "COMMIT" : "ROLLBACK");
+    return daily.rowCount ? { allowed: true } : { allowed: false, scope: "daily" };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
   }
-  return { allowed: true };
 }
 
 export function budgetMessage(kind: BudgetKind, decision: Extract<BudgetDecision, { allowed: false }>): string {

@@ -396,6 +396,8 @@ export async function confirmDocument(input: ConfirmDocumentInput): Promise<Conf
     }
 
     const normalizedEditedDocument = await normalizeMedications(parsed.data);
+    // Serialize the read and apply phases across different documents for the same parent.
+    await client.query("SELECT id FROM parents WHERE id = $1 FOR UPDATE", [parentId]);
     const { careState: previousState, medicationRows } = await loadPreviousCareState(client, parentId);
     const reconciliation = reconcileCareState(previousState, normalizedEditedDocument);
 

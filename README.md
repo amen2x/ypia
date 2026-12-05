@@ -2,9 +2,9 @@
 
 **One calm place where an aging parent stays independent and her family stays close.**
 
-Built by a team of four at **TigerHacks 2026**, where it won **Best Use of ElevenLabs** and **Best Domain Name**.
+Built by a team of four at **TigerHacks 2026**, with team-reported awards for **Best Use of ElevenLabs** and **Best Domain Name**. Official prize wording awaits confirmation.
 
-**[Try the live demo](https://yourparentsareaging.duckdns.org)**: press *Susan's view* or *Mike's view*. No sign-up needed, and each visitor gets a private copy of the sample family.
+**[Run the portfolio demo locally](#run-it-locally)** and press *Susan's view* or *Mike's view*. No sign-up needed, and each visitor gets a private copy of the sample family.
 
 [![CI](https://github.com/amen2x/ypia/actions/workflows/ci.yml/badge.svg)](https://github.com/amen2x/ypia/actions/workflows/ci.yml)
 
@@ -67,7 +67,7 @@ Aging often starts with small changes: a missed pill, a forgotten appointment, a
 
 ## Try it
 
-On the [live site](https://yourparentsareaging.duckdns.org) (or locally), press **Susan's view** (the parent) or **Mike's view** (her son). The sample family is Susan Carter, 74, her son Mike, and her granddaughter Emma, who has asked to join and is waiting for Susan to say yes. The banner at the top switches between them.
+On the local sign-in page, press **Susan's view** (the parent) or **Mike's view** (her son). The sample family is Susan Carter, 74, her son Mike, and her granddaughter Emma, who has asked to join and is waiting for Susan to say yes. The banner at the top switches between them.
 
 Things to try:
 1. As **Susan**, approve Emma, then switch to **Emma** and see her dashboard appear.
