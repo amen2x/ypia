@@ -74,6 +74,32 @@ jobs:
         if: failure()
         run: docker logs --tail 40 ypia-browser || true
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check Vercel service routing and session binding
+        working-directory: .
+        env:
+          PUBLIC_ORIGIN: http://localhost:5198
+          COOKIE_SECURE: "true"
+          PORTFOLIO_ONLY: "true"
+          YPIA_DATABASE_URL: postgres://ypia:ypia-ci@127.0.0.1:5432/ypia_vercel_test
+          BACKEND_URL: http://127.0.0.1:1
+          VERCEL_TELEMETRY_DISABLED: "1"
+        run: |
+          docker exec ${{ job.services.postgres.id }} createdb -U ypia ypia_vercel_test
+          python -m pip install -q -r requirements.txt uv
+          npx --yes vercel@68.6.0 dev --local --listen 127.0.0.1:5198 > "$RUNNER_TEMP/ypia-vercel.log" 2>&1 &
+          vc_pid=$!
+          trap 'kill "$vc_pid" 2>/dev/null || true' EXIT
+          trap 'tail -n 60 "$RUNNER_TEMP/ypia-vercel.log"' ERR
+          curl -fsS --retry 75 --retry-all-errors --retry-delay 2 "$PUBLIC_ORIGIN/healthz" | jq -e '.status == "ok"'
+          curl -fsS "$PUBLIC_ORIGIN/static/style.css" -o /dev/null
+          curl -fsS "$PUBLIC_ORIGIN/api/ready" | jq -e '.status == "ready"'
+          jar="$RUNNER_TEMP/ypia-vercel-cookies"
+          curl -fsS -c "$jar" -H "Origin: $PUBLIC_ORIGIN" -H 'Content-Type: application/json' -d '{}' "$PUBLIC_ORIGIN/api/demo/start" | jq -e '.user.role == "parent"'
+          test "$(curl -sS -b "$jar" -o /dev/null -w '%{http_code}' "$PUBLIC_ORIGIN/parent")" = 200
+
   web:
     name: Website (Flask tests)
     runs-on: ubuntu-latest

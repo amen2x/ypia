@@ -48,7 +48,13 @@ export function rateLimit({ name, windowMs, max, key, message }: RateLimitOption
   };
 }
 
-export const clientIp = (request: Request) => request.ip ?? request.socket.remoteAddress ?? "unknown";
+export function clientIp(request: Request): string {
+  if (process.env.VERCEL === "1" && process.env.VERCEL_ENV !== "development") {
+    const ip = request.get("x-vercel-forwarded-for")?.split(",")[0].trim();
+    if (ip) return ip;
+  }
+  return request.ip ?? request.socket.remoteAddress ?? "unknown";
+}
 
 // ---------------------------------------------------------------------------
 // Same-origin check (CSRF defence in depth)

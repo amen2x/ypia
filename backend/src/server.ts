@@ -1,31 +1,9 @@
 import { createApp } from "./app.js";
-import { closePool, getPool } from "./db.js";
-import { migrate } from "./migrate.js";
-import { maintenance } from "./maintenance.js";
+import { closePool } from "./db.js";
+import { MAINTENANCE_EVERY_MS, prepareDatabase, runCleanup } from "./lifecycle.js";
 
 const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "127.0.0.1";
-const MAINTENANCE_EVERY_MS = 60 * 60 * 1000;
-
-// Bring the database schema up to date before taking traffic. A failure here stops the server, so a
-// bad deploy fails loudly instead of serving errors.
-async function prepareDatabase(): Promise<void> {
-  const client = await getPool().connect();
-  try {
-    await migrate(client, { log: (message) => console.log(`[db] ${message}`) });
-  } finally {
-    client.release();
-  }
-}
-
-async function runCleanup(): Promise<void> {
-  try { await maintenance(); }
-  catch { console.error("[maintenance] Database cleanup failed."); }
-}
-
-if (process.env.NODE_ENV === "production" && (!process.env.PUBLIC_ORIGIN || process.env.COOKIE_SECURE !== "true")) {
-  throw new Error("Production requires PUBLIC_ORIGIN and COOKIE_SECURE=true.");
-}
 await prepareDatabase();
 const server = createApp().listen(port, host, () => {
   console.log(`Backend listening on http://${host}:${port}`);

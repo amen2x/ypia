@@ -13,7 +13,6 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from flask import Flask, Response, redirect, render_template, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-BACKEND_URL = os.environ.get("BACKEND_URL", "http://127.0.0.1:3000").rstrip("/")
 SESSION_COOKIE = "ypia_session"
 
 # Hop-by-hop headers belong to one connection and must not be forwarded.
@@ -48,7 +47,7 @@ trusted_hops = int(os.environ.get("TRUSTED_PROXY_HOPS", "0"))
 if trusted_hops:
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=trusted_hops)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
-app.config["PORTFOLIO_ONLY"] = os.environ.get("PORTFOLIO_ONLY") == "true"
+app.config["PORTFOLIO_ONLY"] = os.environ.get("PORTFOLIO_ONLY", "true" if os.environ.get("VERCEL") == "1" else "false") == "true"
 
 
 @app.after_request
@@ -63,11 +62,21 @@ def security_headers(response):
     return response
 
 
+def backend_base_url():
+    base = os.environ.get("YPIA_API_URL")
+    if not base and os.environ.get("VERCEL") != "1":
+        base = os.environ.get("BACKEND_URL", "http://127.0.0.1:3000")
+    return base.rstrip("/") if base else None
+
+
 def current_session():
     """Who is signed in, according to the backend: {"user": ..., "demo": ...}, or None if unknown."""
     if not request.cookies.get(SESSION_COOKIE):
         return {"user": None, "demo": None}
-    req = Request(f"{BACKEND_URL}/api/session", headers={"Cookie": request.headers.get("Cookie", ""), "Accept": "application/json"})
+    base = backend_base_url()
+    if not base:
+        return None
+    req = Request(f"{base}/api/session", headers={"Cookie": request.headers.get("Cookie", ""), "Accept": "application/json"})
     try:
         with backend_opener.open(req, timeout=5) as resp:
             return json.loads(resp.read() or b"null")
@@ -137,7 +146,10 @@ def healthz():
 
 @app.route("/api/<path:subpath>", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
 def proxy_api(subpath):
-    backend_url = f"{BACKEND_URL}/api/{subpath}"
+    base = backend_base_url()
+    if not base:
+        return {"error": "The API service is unavailable."}, 503
+    backend_url = f"{base}/api/{subpath}"
     if request.query_string:
         backend_url = f"{backend_url}?{request.query_string.decode('utf-8')}"
 

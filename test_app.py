@@ -7,7 +7,7 @@ from urllib.error import HTTPError, URLError
 
 import app as frontend
 
-BACKEND = frontend.BACKEND_URL
+BACKEND = frontend.backend_base_url()
 
 
 def backend_response(body=b'{"status":"ok"}', status=200, headers=None):
@@ -91,6 +91,22 @@ class ApiProxyTests(unittest.TestCase):
 class PageGuardTests(unittest.TestCase):
     def setUp(self):
         self.client = frontend.app.test_client()
+
+    def test_session_uses_bound_service_at_request_time(self):
+        self.client.set_cookie("ypia_session", "demo")
+        with patch.dict("os.environ", {"VERCEL": "1", "YPIA_API_URL": "https://bound.example/internal/"}):
+            with patch.object(frontend.backend_opener, "open", return_value=session_response(SUSAN)) as opened:
+                self.assertEqual(self.client.get("/parent").status_code, 200)
+        req = opened.call_args.args[0]
+        self.assertEqual(req.full_url, "https://bound.example/internal/api/session")
+        self.assertIn("ypia_session=demo", req.get_header("Cookie"))
+
+    def test_missing_vercel_binding_returns_unavailable(self):
+        self.client.set_cookie("ypia_session", "demo")
+        with patch.dict("os.environ", {"VERCEL": "1", "YPIA_API_URL": ""}):
+            with patch.object(frontend.backend_opener, "open") as opened:
+                self.assertEqual(self.client.get("/parent").status_code, 503)
+                opened.assert_not_called()
 
     def test_signed_out_visitor_is_sent_to_login_without_asking_backend(self):
         with patch.object(frontend.backend_opener, "open") as opened:

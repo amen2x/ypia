@@ -1,0 +1,24 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "app": {
+      "root": ".",
+      "framework": "flask",
+      "buildCommand": "python -c \"import shutil; shutil.copytree('static', 'public/static', dirs_exist_ok=True)\"",
+      "functions": { "app.py": { "excludeFiles": "backend/**" } },
+      "bindings": [
+        { "type": "service", "service": "backend", "format": "url", "env": "YPIA_API_URL" }
+      ]
+    },
+    "backend": {
+      "root": "backend",
+      "framework": "express",
+      "entrypoint": "src/vercel.ts",
+      "functions": { "src/vercel.ts": { "includeFiles": "db/{migrations,demo}/**" } }
+    }
+  },
+  "rewrites": [
+    { "source": "/api/:path*", "destination": { "service": "backend" } },
+    { "source": "/(.*)", "destination": { "service": "app" } }
+  ]
+}

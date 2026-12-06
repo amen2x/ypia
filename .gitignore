@@ -27,3 +27,6 @@ virtualenv/
 __pycache__/
 *.py[cod]
 *$py.class
+
+.vercel/
+/public/static/

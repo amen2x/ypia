@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import express, { type NextFunction, type Request, type Response } from "express";
+import express, { type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import cors from "cors";
 import multer from "multer";
 import { extractDocument } from "./services/documentExtractor.js";
@@ -325,6 +325,7 @@ function parseUserId(value: unknown): string | null {
 export interface AppOptions {
   // Off only in tests that exercise route logic directly with an explicit userId.
   requireSignIn?: boolean;
+  prepareRequest?: RequestHandler;
 }
 
 const authLimiter = rateLimit({
@@ -360,7 +361,7 @@ const uploadLimiter = rateLimit({
   message: "That's a lot of uploads at once. Please wait a few minutes and try again.",
 });
 
-export function createApp({ requireSignIn = true }: AppOptions = {}) {
+export function createApp({ requireSignIn = true, prepareRequest }: AppOptions = {}) {
   const app = express();
   app.disable("x-powered-by");
   // The same-origin web proxy connects over loopback.
@@ -368,6 +369,7 @@ export function createApp({ requireSignIn = true }: AppOptions = {}) {
   app.use(apiHeaders);
   app.use(cors({ origin: [...allowedOrigins()], credentials: true }));
   app.use(sameOriginOnly);
+  if (prepareRequest) app.use(prepareRequest);
   app.use(express.json({ limit: "200kb" }));
   if (requireSignIn) app.use(requireSession);
   app.use("/api/calendar", calendarRoutes);

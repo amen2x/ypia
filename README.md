@@ -155,6 +155,18 @@ The suites cover sign-in and access control (unrelated, pending, declined, revok
 
 ## Deployment
 
+### Vercel
+
+Import the repository with the root directory set to `.`. Vercel builds `app` (Flask) and `backend` (Express) from [vercel.json](vercel.json). The browser uses one domain. Express handles `/api` and `/api/*`; Flask handles the other paths. Flask uses the Vercel-managed `YPIA_API_URL` binding to check the session cookie before rendering a family page.
+
+1. Set `DATABASE_URL` to a direct PostgreSQL connection with verified TLS and migration permissions. Use a separate database for previews. The first API request applies the bundled migrations. Set `DATABASE_POOL_MAX` to fit your database's connection limit across function instances.
+2. Set `PUBLIC_ORIGIN` to the full HTTPS origin visitors will open, `COOKIE_SECURE=true`, `PORTFOLIO_ONLY=true`, and `TZ=America/Chicago`. If you use multiple aliases, list their exact origins in `PUBLIC_ORIGIN`, separated by commas. Vercel supplies the binding automatically.
+3. Check `/healthz` for Flask and `/api/ready` for Express and PostgreSQL. Open `/login`, choose Susan, then reload `/parent` to verify the bound session lookup. On Vercel, expired rows are cleaned up during API traffic. Sessions still expire on time while the project is idle.
+
+For local Vercel routing, run `vercel dev --local` at the repository root with a disposable PostgreSQL database and `PUBLIC_ORIGIN` set to the exact local URL you open.
+
+### Docker
+
 Deploy the repository’s root [Dockerfile](Dockerfile) as one web service with HTTPS and persistent PostgreSQL. The image starts the API and website together and defaults to the fictional Carter family demo.
 
 1. Select the `main` branch and the Docker runtime on the host. Leave its start-command override empty.
